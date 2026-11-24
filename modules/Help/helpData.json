@@ -43,5 +43,37 @@
         "value": "Exports as an animated `.gif` with subtle CRT scanline flicker instead of a `.png` so you can star/favorite it in Discord. (Default: `False`)"
       }
     ]
+  },
+  "flashcard": {
+    "title": "📚 /flashcard — Interactive Study & Quiz Menu",
+    "description": "Opens a private, DM-based study session where you can browse cybersecurity courses, flip through flashcards, track your mastered cards, and test yourself with randomized multiple-choice quizzes.",
+    "syntax": "/flashcard",
+    "color": "#5865f2",
+    "fields": [
+      {
+        "name": "Parameters",
+        "value": "None — running `/flashcard` sends an ephemeral confirmation in the server and opens the interactive menu in your Direct Messages."
+      },
+      {
+        "name": "Prerequisites",
+        "value": "Your **Direct Messages** must be enabled for this server so the bot can initiate the private study session."
+      },
+      {
+        "name": "Course & Module Navigation",
+        "value": "Use the dropdown menus to pick a **Course** and then a **Module**. Each module displays your live mastery counter (`X/Y mastered`) and remains replayable anytime."
+      },
+      {
+        "name": "Study Controls",
+        "value": "Use **Prev** / **Next** to cycle cards, **Flip Card** to reveal the answer and optional explanation, and **Mark Mastered** to save your completion progress."
+      },
+      {
+        "name": "Quiz Mode & Struggle Tracking",
+        "value": "Click **Start Quiz** inside any module to take a 5–10 question multiple-choice quiz. Missing the same card **twice in a row** flags it for a targeted review summary at the end."
+      },
+      {
+        "name": "Auto-Save & Session Timeout",
+        "value": "Sessions expire after **15 minutes** of inactivity. Progress is automatically saved whenever you switch modules, click **🛑 Finish**, or let the session time out."
+      }
+    ]
   }
 }

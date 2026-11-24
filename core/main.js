@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { ActivityType, Client, Events, GatewayIntentBits } from 'discord.js';
 import { ModuleManager } from './module.js';
 import { CommandManager } from './command.js';
 
@@ -9,7 +9,10 @@ class AxolosBot {
   #commandManager;
 
   constructor() {
-    this.#client = new Client({ intents: [GatewayIntentBits.Guilds] });
+    this.#client = new Client({
+      intents: [GatewayIntentBits.Guilds],
+    });
+
     this.#moduleManager = new ModuleManager();
     this.#commandManager = new CommandManager(
       process.env.DISCORD_TOKEN,
@@ -26,6 +29,17 @@ class AxolosBot {
     await this.#commandManager.deployToDiscord();
 
     this.#client.once(Events.ClientReady, (readyClient) => {
+      readyClient.user.setPresence({
+        activities: [
+          {
+            type: ActivityType.Custom,
+            state: 'Playing with my career',
+            name: 'Custom',
+          },
+        ],
+        status: 'online',
+      });
+
       console.log(`[Core] Online as ${readyClient.user.tag}`);
     });
 

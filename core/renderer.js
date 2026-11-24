@@ -71,7 +71,8 @@ export class BaseRenderer {
       scaledCtx.clearRect(0, 0, outW, outH);
       scaledCtx.drawImage(this.canvas, 0, 0, outW, outH);
       const imageData = scaledCtx.getImageData(0, 0, outW, outH);
-      rawFrames.push(imageData.data.buffer);
+      const transferableBuffer = Uint8Array.from(imageData.data).buffer;
+      rawFrames.push(transferableBuffer);
     }
 
     const workerPath = path.join(__dirname, 'gifWorker.js');

@@ -1,0 +1,47 @@
+{
+  "mission": {
+    "title": "🎮 /mission — GTA 6 Mission Card Generator",
+    "description": "Generates a custom Vice City mission notification card with optional CRT TV tilt, custom portrait uploads, 12 vector icons, custom hex colors, and animated GIF export.",
+    "syntax": "/mission title:<text> objective:<text> [bonus] [icon] [accent] [target] [image] [tv_effect] [as_gif]",
+    "color": "#ff4f9e",
+    "image": "mission-tutorial.png",
+    "fields": [
+      {
+        "name": "`title` [REQUIRED]",
+        "value": "Bold uppercase mission header displayed next to the portrait, up to 60 characters. (Default: None)"
+      },
+      {
+        "name": "`objective` [REQUIRED]",
+        "value": "Main mission description text rendered along the bottom of the card, up to 160 characters. (Default: None)"
+      },
+      {
+        "name": "`bonus` [OPTIONAL]",
+        "value": "Sub-line prefixed with `+ [icon]` right below the title, e.g., *Mom will appreciate this*, up to 90 characters. (Default: None)"
+      },
+      {
+        "name": "`icon` [OPTIONAL]",
+        "value": "Vector symbol shown before the bonus line: Heart, Star, Cash, Skull, Fire, Lightning Bolt, Crown, Cyber Shield, Lock, Crosshair, Warning, Eye, or None. (Default: `Heart (♥)`)"
+      },
+      {
+        "name": "`accent` [OPTIONAL]",
+        "value": "Color of the top bar, portrait border, and icon. Pick a preset or **`🎨 Custom Hex Code...`** to open a popup modal for any 3- or 6-digit hex code. (Default: `Vice Pink`)"
+      },
+      {
+        "name": "`target` [OPTIONAL]",
+        "value": "Mention any server member to display their Discord avatar as the portrait. (Default: Command Caller)"
+      },
+      {
+        "name": "`image` [OPTIONAL]",
+        "value": "Upload a custom PNG/JPG/WebP portrait photo directly; overrides `target` if both are provided. (Default: None)"
+      },
+      {
+        "name": "`tv_effect` [OPTIONAL]",
+        "value": "Applies the angled CRT TV screen tilt, RGB scanlines, sheen, and vignette shader. (Default: `True`)"
+      },
+      {
+        "name": "`as_gif` [OPTIONAL]",
+        "value": "Exports as an animated `.gif` with subtle CRT scanline flicker instead of a `.png` so you can star/favorite it in Discord. (Default: `False`)"
+      }
+    ]
+  }
+}

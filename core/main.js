@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { ActivityType, Client, Events, GatewayIntentBits } from 'discord.js';
+import { ActivityType, Client, Events, GatewayIntentBits, Partials } from 'discord.js';
 import { ModuleManager } from './module.js';
 import { CommandManager } from './command.js';
 import { DatabaseManager } from './database.js';
@@ -16,6 +16,7 @@ class AxolosBot {
         GatewayIntentBits.Guilds,
         GatewayIntentBits.DirectMessages,
       ],
+      partials: [Partials.Channel],
     });
     this.#dbManager = new DatabaseManager(process.env.MONGO_URI);
     this.#moduleManager = new ModuleManager();

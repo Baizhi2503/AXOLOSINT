@@ -132,12 +132,11 @@ export class FlashcardCommand {
       return;
     }
 
+    await interaction.deferUpdate();
     this.#refreshSessionTimeout(session);
     const selectedSlug = interaction.values[0];
 
     if (action === 'select_course') {
-      const cards = await this.#db.collection('cards').find({ deckSlug: selectedSlug }).toArray();
-      const quizPool = await this.#db.collection('quiz_questions').find({ deckSlug: selectedSlug }).toArray();
       await this.#persistProgress(session);
       const course = session.courses.find((c) => c.slug === selectedSlug);
       const modules = await this.#db
@@ -159,7 +158,7 @@ export class FlashcardCommand {
       session.modules = modules;
       session.mode = 'module_menu';
 
-      await interaction.update(this.#buildModuleMenuView(session));
+      await interaction.editReply(this.#buildModuleMenuView(session));
       return;
     }
 
@@ -167,10 +166,11 @@ export class FlashcardCommand {
       await this.#persistProgress(session);
       const mod = session.modules.find((m) => m.slug === selectedSlug);
       const cards = await this.#db.collection('cards').find({ deckSlug: selectedSlug }).toArray();
+      const quizPool = await this.#db.collection('quiz_questions').find({ deckSlug: selectedSlug }).toArray();
 
       if (!cards.length) {
-        await interaction.reply({
-          content: `📭 **${mod.title}** has no flashcards yet.`,
+        await interaction.followUp({
+          content: `📭 **${mod?.title || 'This module'}** has no flashcards yet.`,
           flags: MessageFlags.Ephemeral,
         });
         return;
@@ -178,13 +178,14 @@ export class FlashcardCommand {
 
       session.activeModule = mod;
       session.cards = cards;
+      session.quizPool = quizPool;
       session.index = 0;
       session.flipped = false;
       session.mode = 'study';
       session.masteredSet = new Set(session.progressMap.get(selectedSlug) || []);
       session.dirtyMastery = false;
 
-      await interaction.update(this.#buildStudyView(session));
+      await interaction.editReply(this.#buildStudyView(session));
     }
   }
 
@@ -459,22 +460,38 @@ export class FlashcardCommand {
   #initQuiz(session) {
     session.mode = 'quiz';
 
-    const pool = session.quizPool?.length ? session.quizPool : session.cards;
+    const hasDedicatedPool = Array.isArray(session.quizPool) && session.quizPool.length > 0;
+    const pool = hasDedicatedPool ? session.quizPool : session.cards;
     const targetCount = Math.min(pool.length, Math.floor(Math.random() * 6) + 5); // 5..10
     const selected = [...pool].sort(() => Math.random() - 0.5).slice(0, targetCount);
 
+    const allAnswers = pool.map((item) => (hasDedicatedPool ? item.answer : item.back));
+
     session.quizQuestions = selected.map((item) => {
-      const options = [item.answer, ...item.distractors.slice(0, 3)].sort(() => Math.random() - 0.5);
+      const correctAnswer = hasDedicatedPool ? item.answer : item.back;
+      const questionText = hasDedicatedPool ? item.question : item.front;
+
+      let wrongs = Array.isArray(item.distractors) ? [...item.distractors] : [];
+      if (wrongs.length < 3) {
+        const fallback = allAnswers
+          .filter((ans) => ans && ans !== correctAnswer && !wrongs.includes(ans))
+          .sort(() => Math.random() - 0.5);
+        wrongs = [...wrongs, ...fallback].slice(0, 3);
+      } else {
+        wrongs = wrongs.slice(0, 3);
+      }
+
+      const options = [correctAnswer, ...wrongs].sort(() => Math.random() - 0.5);
       return {
         card: {
           _id: item._id,
-          heading: item.heading,
-          front: item.question,
-          back: item.answer,
+          heading: item.heading || questionText,
+          front: questionText,
+          back: correctAnswer,
           explanation: item.explanation,
         },
         options,
-        correctIndex: options.indexOf(item.answer),
+        correctIndex: options.indexOf(correctAnswer),
       };
     });
 

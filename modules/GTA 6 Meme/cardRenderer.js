@@ -61,7 +61,6 @@ export class Gta6CardRenderer extends BaseRenderer {
       Gta6CardRenderer.#ACCENTS[accent] ||
       Gta6CardRenderer.normalizeHex(accent, Gta6CardRenderer.#ACCENTS.pink);
 
-    // Preload avatar once so multi-frame GIF encoding doesn't re-fetch the image
     let loadedAvatar = null;
     if (avatarUrl) {
       try {
@@ -88,7 +87,7 @@ export class Gta6CardRenderer extends BaseRenderer {
     }
 
     const frames = [0, 1, 2, 3].map((frameIdx) => () => this.#paintScene(sceneConfig, frameIdx));
-    return this.toGifBuffer(frames, { delay: 140, scale: 0.5 });
+    return await this.toGifBufferAsync(frames, { delay: 140, scale: 0.5 });
   }
 
   #paintScene({ title, objective, bonusLine, icon, accentColor, loadedAvatar, tvEffect, seed }, frameIdx = 0) {
@@ -531,7 +530,6 @@ export class Gta6CardRenderer extends BaseRenderer {
     const { ctx: c, width: W, height: H } = this;
     c.save();
 
-    // Subtle scanline drift & CRT flicker across GIF frames
     const scanOffset = frameIdx % 4;
     const flickerAlpha = 0.05 + (frameIdx % 2) * 0.015;
 

@@ -12,6 +12,7 @@ export class MissionCommand {
   #pendingModals = new Map();
 
   constructor() {
+    this.cooldown = 5;
     this.data = new SlashCommandBuilder()
       .setName('mission')
       .setDescription('Generate a GTA 6 style mission notification card')

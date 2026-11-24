@@ -2,14 +2,17 @@ import { Collection, REST, Routes } from 'discord.js';
 
 export class CommandManager {
   #commands = new Collection();
+  #cooldowns = new Map(); 
+  #defaultCooldownSeconds;
   #token;
   #clientId;
   #guildId;
 
-  constructor(token, clientId, guildId = null) {
+  constructor(token, clientId, guildId = null, defaultCooldownSeconds = 3) {
     this.#token = token;
     this.#clientId = clientId;
     this.#guildId = guildId;
+    this.#defaultCooldownSeconds = defaultCooldownSeconds;
   }
 
   registerMany(commandInstances) {
@@ -33,11 +36,46 @@ export class CommandManager {
     console.log('[CommandManager] Slash commands synced.');
   }
 
+  #getRemainingCooldown(command, userId) {
+    const cooldownSeconds = command.cooldown ?? this.#defaultCooldownSeconds;
+    if (cooldownSeconds <= 0) return 0;
+
+    if (!this.#cooldowns.has(command.data.name)) {
+      this.#cooldowns.set(command.data.name, new Map());
+    }
+
+    const now = Date.now();
+    const timestamps = this.#cooldowns.get(command.data.name);
+    const cooldownMs = cooldownSeconds * 1000;
+
+    if (timestamps.has(userId)) {
+      const expirationTime = timestamps.get(userId) + cooldownMs;
+      if (now < expirationTime) {
+        return Math.ceil((expirationTime - now) / 1000);
+      }
+    }
+
+    timestamps.set(userId, now);
+    setTimeout(() => timestamps.delete(userId), cooldownMs);
+    return 0;
+  }
+
   async handleInteraction(interaction) {
     try {
       if (interaction.isChatInputCommand()) {
         const command = this.#commands.get(interaction.commandName);
-        if (command) await command.execute(interaction);
+        if (!command) return;
+
+        const remaining = this.#getRemainingCooldown(command, interaction.user.id);
+        if (remaining > 0) {
+          await interaction.reply({
+            content: `⏳ Cooldown active — please wait **${remaining}s** before using \`/${command.data.name}\` again.`,
+            ephemeral: true,
+          });
+          return;
+        }
+
+        await command.execute(interaction);
         return;
       }
 

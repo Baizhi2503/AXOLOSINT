@@ -1,6 +1,9 @@
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
-import GIFEncoder from 'gif-encoder-2';
+import { Worker } from 'worker_threads';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export class BaseRenderer {
   static #fontsRegistered = false;
@@ -54,31 +57,42 @@ export class BaseRenderer {
     return this.canvas.toBuffer('image/png');
   }
 
-  /**
-   * Encodes one or more frame draw callbacks into an animated/static GIF buffer.
-   * Scales down cleanly if requested to keep Discord GIF uploads fast and snappy.
-   */
-  toGifBuffer(drawFrames, { delay = 140, scale = 0.5 } = {}) {
+
+  toGifBufferAsync(drawFrames, { delay = 140, scale = 0.5, quality = 12 } = {}) {
     const outW = Math.round(this.width * scale);
     const outH = Math.round(this.height * scale);
 
-    const encoder = new GIFEncoder(outW, outH, 'octree', true);
-    encoder.setDelay(delay);
-    encoder.setRepeat(0);
-    encoder.setQuality(12);
-    encoder.start();
-
     const scaledCanvas = createCanvas(outW, outH);
     const scaledCtx = scaledCanvas.getContext('2d');
+    const rawFrames = [];
 
     for (const drawFrame of drawFrames) {
       drawFrame();
       scaledCtx.clearRect(0, 0, outW, outH);
       scaledCtx.drawImage(this.canvas, 0, 0, outW, outH);
-      encoder.addFrame(scaledCtx);
+      const imageData = scaledCtx.getImageData(0, 0, outW, outH);
+      rawFrames.push(imageData.data.buffer);
     }
 
-    encoder.finish();
-    return encoder.out.getData();
+    const workerPath = path.join(__dirname, 'gifWorker.js');
+
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(workerPath, {
+        workerData: {
+          width: outW,
+          height: outH,
+          frames: rawFrames,
+          delay,
+          quality,
+        },
+        transferList: rawFrames,
+      });
+
+      worker.once('message', (gifUint8Array) => resolve(Buffer.from(gifUint8Array)));
+      worker.once('error', reject);
+      worker.once('exit', (code) => {
+        if (code !== 0) reject(new Error(`GIF worker exited with code ${code}`));
+      });
+    });
   }
 }

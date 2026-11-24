@@ -1,8 +1,8 @@
-import { Collection, REST, Routes } from 'discord.js';
+import { Collection, MessageFlags, REST, Routes } from 'discord.js';
 
 export class CommandManager {
   #commands = new Collection();
-  #cooldowns = new Map(); 
+  #cooldowns = new Map();
   #defaultCooldownSeconds;
   #token;
   #clientId;
@@ -70,12 +70,30 @@ export class CommandManager {
         if (remaining > 0) {
           await interaction.reply({
             content: `⏳ Cooldown active — please wait **${remaining}s** before using \`/${command.data.name}\` again.`,
-            ephemeral: true,
+            flags: MessageFlags.Ephemeral,
           });
           return;
         }
 
         await command.execute(interaction);
+        return;
+      }
+
+      if (interaction.isStringSelectMenu()) {
+        const [commandName] = interaction.customId.split(':');
+        const command = this.#commands.get(commandName);
+        if (command && typeof command.handleSelectMenu === 'function') {
+          await command.handleSelectMenu(interaction);
+        }
+        return;
+      }
+
+      if (interaction.isButton()) {
+        const [commandName] = interaction.customId.split(':');
+        const command = this.#commands.get(commandName);
+        if (command && typeof command.handleButton === 'function') {
+          await command.handleButton(interaction);
+        }
         return;
       }
 
@@ -88,11 +106,19 @@ export class CommandManager {
       }
     } catch (err) {
       console.error('[CommandManager] Interaction error:', err);
-      const errorMsg = { content: 'An error occurred processing this interaction.', ephemeral: true };
-      if (interaction.replied || interaction.deferred) {
-        await interaction.followUp(errorMsg);
-      } else {
-        await interaction.reply(errorMsg);
+      if (err.code === 10062) return; 
+      
+      try {
+        const errorMsg = {
+          content: 'An error occurred processing this interaction.',
+          flags: MessageFlags.Ephemeral,
+        };
+        if (interaction.replied || interaction.deferred) {
+          await interaction.followUp(errorMsg);
+        } else {
+          await interaction.reply(errorMsg);
+        }
+      } catch {
       }
     }
   }

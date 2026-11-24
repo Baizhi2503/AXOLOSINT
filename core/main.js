@@ -2,17 +2,22 @@ import 'dotenv/config';
 import { ActivityType, Client, Events, GatewayIntentBits } from 'discord.js';
 import { ModuleManager } from './module.js';
 import { CommandManager } from './command.js';
+import { DatabaseManager } from './database.js';
 
 class AxolosBot {
   #client;
+  #dbManager;
   #moduleManager;
   #commandManager;
 
   constructor() {
     this.#client = new Client({
-      intents: [GatewayIntentBits.Guilds],
+      intents: [
+        GatewayIntentBits.Guilds,
+        GatewayIntentBits.DirectMessages,
+      ],
     });
-
+    this.#dbManager = new DatabaseManager(process.env.MONGO_URI);
     this.#moduleManager = new ModuleManager();
     this.#commandManager = new CommandManager(
       process.env.DISCORD_TOKEN,
@@ -22,7 +27,9 @@ class AxolosBot {
   }
 
   async start() {
-    await this.#moduleManager.loadAll();
+    const db = await this.#dbManager.connect();
+    await this.#moduleManager.loadAll(db);
+
     const commands = this.#moduleManager.getAllCommands();
     this.#commandManager.registerMany(commands);
 

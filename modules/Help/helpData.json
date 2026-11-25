@@ -75,5 +75,69 @@
         "value": "Sessions expire after **15 minutes** of inactivity. Progress is automatically saved whenever you switch modules, click **🛑 Finish**, or let the session time out."
       }
     ]
+  },
+  "recon": {
+    "title": "🛰️ /recon — Passive OSINT & Domain Reconnaissance",
+    "description": "Powered by the Python Recon Engine. Performs passive DNS enumeration, WHOIS registration lookup, and IP geolocation/ASN enrichment on any public domain or IP address.",
+    "syntax": "/recon target:<domain_or_ip>",
+    "color": "#33c6ff",
+    "fields": [
+      {
+        "name": "`target` [REQUIRED]",
+        "value": "Public domain name (e.g., `tryhackme.com`) or public IPv4/IPv6 address, up to 253 characters. URLs are automatically stripped to their hostnames. (Default: None)"
+      },
+      {
+        "name": "What It Collects",
+        "value": "• **Host & Network Intel:** Resolved IP, ASN, ISP/Organization, and physical region.\n• **WHOIS Metadata:** Registrar, creation/expiration dates, registrant org, and authoritative name servers.\n• **DNS Records:** `A`, `AAAA`, `MX`, `NS`, and `TXT` entries."
+      },
+      {
+        "name": "Security & Rate Limits",
+        "value": "Private, loopback, and reserved IP ranges (`127.0.0.0/8`, `10.0.0.0/8`, `192.168.0.0/16`, etc.) are strictly blocked. Cooldown: **8 seconds**."
+      }
+    ]
+  },
+  "probe": {
+    "title": "📡 /probe — Concurrent Port, Header & TLS Auditor",
+    "description": "Powered by the Go Concurrency Engine. Runs parallel goroutine checks across 16 common TCP ports, grades HTTP security headers, and inspects SSL/TLS certificates.",
+    "syntax": "/probe target:<domain_or_ip>",
+    "color": "#00e5a0",
+    "fields": [
+      {
+        "name": "`target` [REQUIRED]",
+        "value": "Public domain name or IPv4 address (e.g., `hiddendevs.com`), up to 253 characters. (Default: None)"
+      },
+      {
+        "name": "Concurrent Scans Performed",
+        "value": "• **TCP Port & Banner Scan:** Probes 16 standard service ports (`21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 8080, 8443`) and grabs initial service banners.\n• **HTTP Security Headers (A–F Grade):** Audits `HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and `COOP`.\n• **SSL/TLS Certificate Audit:** Checks protocol version, cipher suite, issuer, expiration countdown, and SANs."
+      },
+      {
+        "name": "Security & Rate Limits",
+        "value": "Non-public IP targets are blocked prior to dialing. Cooldown: **10 seconds**."
+      }
+    ]
+  },
+  "inspect": {
+    "title": "🔬 /inspect — Static Byte & Binary Analyzer",
+    "description": "Powered by the Rust Binary Engine. Performs memory-safe static analysis on uploaded files or raw hex payloads to detect disguised executables, packing/encryption, and suspicious strings.",
+    "syntax": "/inspect [file] [hex]",
+    "color": "#ffb21f",
+    "fields": [
+      {
+        "name": "`file` [OPTIONAL]",
+        "value": "Upload any file attachment (up to **10 MB**) for static byte inspection. Temporary files are wiped immediately after analysis. (Default: None)"
+      },
+      {
+        "name": "`hex` [OPTIONAL]",
+        "value": "Paste raw hexadecimal bytes directly (e.g., `4d5a9000...`), up to 1,500 characters, when you want to inspect magic headers without uploading a file. (Default: None)"
+      },
+      {
+        "name": "Analysis Metrics",
+        "value": "• **Magic Byte Detection & Spoof Alerts:** Identifies true binary headers (`PE/MZ`, `ELF`, `Mach-O`, `PDF`, `ZIP`, `PNG`, `SQLite`, etc.) and warns if the file extension is spoofed.\n• **SHA-256 Digest:** Full cryptographic hash for threat-intel lookups.\n• **Shannon Entropy (`0.00–8.00`):** Scores byte randomness to flag packed, compressed, or encrypted payloads (`>= 7.20`).\n• **String Extraction:** Extracts printable ASCII runs and flags high-risk Windows/Linux APIs, shells, and URLs."
+      },
+      {
+        "name": "Usage Note & Rate Limit",
+        "value": "At least one of `file` or `hex` must be supplied. Cooldown: **8 seconds**."
+      }
+    ]
   }
 }

@@ -139,5 +139,37 @@
         "value": "At least one of `file` or `hex` must be supplied. Cooldown: **8 seconds**."
       }
     ]
+  },
+  "cafe": {
+    "title": "☕ /cafe — AXO's Star-View Lounge Order Terminal",
+    "description": "Opens an interactive order terminal in the dedicated lounge channel with live custom counter art, a 7-category menu, a step-by-step Make Your Own Drink (MYOD) builder, live kitchen timers, and Dine-In or Takeaway delivery.",
+    "syntax": "/cafe [customer]",
+    "color": "#eb6f92",
+    "fields": [
+      {
+        "name": "`customer` [OPTIONAL]",
+        "value": "Mention any server member to open a counter tray on their behalf. (Default: Command Caller)"
+      },
+      {
+        "name": "Lounge Channel Routing",
+        "value": "Running `/cafe` from any channel posts the interactive counter terminal directly inside the configured Dine-In lounge channel (`DINE_IN_CHANNEL_ID`) and replies privately with a one-click jump link to your table."
+      },
+      {
+        "name": "7-Category Menu & Ordering",
+        "value": "Browse **Signatures**, **Fancy**, **Coolers**, **Shakes**, **Snacks**, **Desserts**, and **Exclusives** using the pagination arrows (`<` / `>`) or category skip buttons (`<<` / `>>`). Click **Order Item** to open a modal and enter the item number and size (`S`, `M`, or `L`)."
+      },
+      {
+        "name": "✨ Make Your Own Drink (MYOD)",
+        "value": "Launch the guided custom drink wizard to pick temperature (`Hot`/`Cold`), base (`Coffee`/`Shake`), coffee style, espresso shots, flavor syrups, pump count, size, and ice level—automatically pricing and naming your custom creation."
+      },
+      {
+        "name": "Checkout, Kitchen Prep & Delivery",
+        "value": "Click **Confirm Order** to review your itemized receipt, choose **Dine-In** or **Takeaway** (delivered via DM), and add an optional tip (`$0`–`$10`). The kitchen calculates dynamic prep times based on your items and updates the counter art once your order is served."
+      },
+      {
+        "name": "Tray Controls & Cooldown",
+        "value": "Use **Reset Order** to clear your current items or **Cancel Order** to close your session anytime. Cooldown: **5 seconds**."
+      }
+    ]
   }
 }

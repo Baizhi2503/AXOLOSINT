@@ -24,7 +24,8 @@ engines/rust/**/target/
 # Compiled Binaries (Windows .exe & Linux executables — rebuild on target OS)
 engines/**/*.exe
 engines/go/axo-probe
-engines/rust/axo-inspect
+engines/rust/axo-inspect/target/
+engines/rust/*.exe
 
 # OS & Editor Artifacts
 .DS_Store

@@ -3,12 +3,14 @@ import { ActivityType, Client, Events, GatewayIntentBits, Partials } from 'disco
 import { ModuleManager } from './module.js';
 import { CommandManager } from './command.js';
 import { DatabaseManager } from './database.js';
+import { PolyglotBridge } from './bridge.js';
 
 class AxolosBot {
   #client;
   #dbManager;
   #moduleManager;
   #commandManager;
+  #bridge;
 
   constructor() {
     this.#client = new Client({
@@ -20,6 +22,7 @@ class AxolosBot {
     });
     this.#dbManager = new DatabaseManager(process.env.MONGO_URI);
     this.#moduleManager = new ModuleManager();
+    this.#bridge = new PolyglotBridge();
     this.#commandManager = new CommandManager(
       process.env.DISCORD_TOKEN,
       process.env.CLIENT_ID,
@@ -29,7 +32,7 @@ class AxolosBot {
 
   async start() {
     const db = await this.#dbManager.connect();
-    await this.#moduleManager.loadAll(db);
+    await this.#moduleManager.loadAll(db, this.#bridge);
 
     const commands = this.#moduleManager.getAllCommands();
     this.#commandManager.registerMany(commands);

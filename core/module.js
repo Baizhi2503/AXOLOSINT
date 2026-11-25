@@ -27,7 +27,7 @@ export class ModuleManager {
     this.#modulesDir = modulesDir;
   }
 
-  async loadAll(db = null) {
+  async loadAll(db = null, bridge = null) {
     if (!fs.existsSync(this.#modulesDir)) return [];
 
     const folders = fs.readdirSync(this.#modulesDir, { withFileTypes: true })
@@ -42,7 +42,7 @@ export class ModuleManager {
         const imported = await import(fileUrl);
 
         if (imported.default && imported.default.prototype instanceof BaseModule) {
-          const instance = new imported.default(db);
+          const instance = new imported.default(db, bridge);
           await instance.init();
           this.#modules.set(instance.name, instance);
           console.log(`[ModuleManager] Loaded module: ${instance.name}`);

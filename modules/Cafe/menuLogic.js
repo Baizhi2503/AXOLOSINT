@@ -59,16 +59,16 @@ export const createMenuEmbed = (category, page) => {
     .setColor('#5865f2');
 };
 
-export const getMenuButtons = () => [
+export const getMenuButtons = (orderId) => [
   new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('cafe:nav:prev_menu').setLabel('<<').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId('cafe:nav:prev').setLabel('<').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('cafe:menu:order_trigger').setLabel('Order Item').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('cafe:nav:next').setLabel('>').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId('cafe:nav:next_menu').setLabel('>>').setStyle(ButtonStyle.Primary)
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:nav:prev_menu`).setLabel('<<').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:nav:prev`).setLabel('<').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:menu:order_trigger`).setLabel('Order Item').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:nav:next`).setLabel('>').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:nav:next_menu`).setLabel('>>').setStyle(ButtonStyle.Primary)
   ),
   new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('cafe:nav:back').setLabel('🔙 Back to Terminal').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:nav:back`).setLabel('🔙 Back to Terminal').setStyle(ButtonStyle.Danger)
   ),
 ];
 

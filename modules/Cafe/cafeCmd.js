@@ -26,8 +26,13 @@ import { renderCounterBanner } from './counterArt.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const myodData = JSON.parse(fs.readFileSync(path.join(__dirname, 'myod_data.json'), 'utf-8'));
 
+const MAX_ACTIVE_ORDERS_PER_USER = 3;
+const ORDER_IDLE_TTL_MS = 15 * 60 * 1000;
+
 export class CafeCommand {
-  #activeOrders = new Map();
+  #activeOrders = new Map(); // orderId -> session
+  #kitchenQueue = []; // FIFO array of orderIds currently cooking
+  #ticketCounter = 100;
 
   constructor() {
     this.cooldown = 5;
@@ -37,6 +42,35 @@ export class CafeCommand {
       .addUserOption((opt) =>
         opt.setName('customer').setDescription('Member ordering (defaults to you)')
       );
+  }
+
+  #generateOrderId() {
+    this.#ticketCounter += 1;
+    return String(this.#ticketCounter);
+  }
+
+  #countUserOrders(userId) {
+    let count = 0;
+    for (const session of this.#activeOrders.values()) {
+      if (session.customer.id === userId) count++;
+    }
+    return count;
+  }
+
+  #refreshIdleTimeout(session) {
+    if (session.idleTimer) clearTimeout(session.idleTimer);
+    if (session.status === 'cooking') return;
+
+    session.idleTimer = setTimeout(() => {
+      this.#activeOrders.delete(session.orderId);
+    }, ORDER_IDLE_TTL_MS);
+  }
+
+  #destroySession(orderId) {
+    const session = this.#activeOrders.get(orderId);
+    if (session?.idleTimer) clearTimeout(session.idleTimer);
+    this.#activeOrders.delete(orderId);
+    this.#kitchenQueue = this.#kitchenQueue.filter((id) => id !== orderId);
   }
 
   #withCounter(payload, line1, line2) {
@@ -54,6 +88,13 @@ export class CafeCommand {
   async execute(interaction) {
     const customer = interaction.options.getUser('customer') || interaction.user;
 
+    if (this.#countUserOrders(customer.id) >= MAX_ACTIVE_ORDERS_PER_USER) {
+      return interaction.reply({
+        content: `⚠️ **${customer.username}** already has **${MAX_ACTIVE_ORDERS_PER_USER}** active tickets open! Finish or cancel an existing order first.`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     const dineInId = process.env.DINE_IN_CHANNEL_ID;
     const cafeChannel =
       (dineInId ? await interaction.client.channels.fetch(dineInId).catch(() => null) : null) ||
@@ -65,7 +106,9 @@ export class CafeCommand {
         : await interaction.guild?.members.fetch(customer.id).catch(() => null);
     const displayName = targetMember?.displayName || customer.username;
 
-    this.#activeOrders.set(customer.id, {
+    const orderId = this.#generateOrderId();
+    const session = {
+      orderId,
       customer,
       displayName,
       items: [],
@@ -77,34 +120,43 @@ export class CafeCommand {
       myodDirection: 1,
       tip: 0,
       deliveryType: null,
-    });
+      idleTimer: null,
+      terminalMsg: null,
+      client: interaction.client,
+    };
+
+    this.#activeOrders.set(orderId, session);
+    this.#refreshIdleTimeout(session);
 
     const banner = renderCounterBanner(
-      `Welcome in, ${displayName}!`,
+      `Ticket #${orderId} • Welcome, ${displayName}!`,
       'What can I get started for you today?'
     );
 
     const terminalMsg = await cafeChannel.send({
-      content: `☕ **Welcome to the Lounge, ${customer}!**`,
-      embeds: [createOrderEmbed(customer, [])],
-      components: getOrderButtons(),
+      content: `☕ **Welcome to the Lounge, ${customer}!** (Ticket **#${orderId}**)`,
+      embeds: [createOrderEmbed(customer, [], 0, orderId)],
+      components: getOrderButtons(orderId),
       files: [banner],
     });
 
+    session.terminalMsg = terminalMsg;
+
     if (cafeChannel.id === interaction.channelId) {
       await interaction.reply({
-        content: `☕ Your order terminal is open above, ${customer}!`,
+        content: `☕ Ticket **#${orderId}** is open above, ${customer}!`,
         flags: MessageFlags.Ephemeral,
       });
     } else {
       await interaction.reply({
-        content: `☕ Your order terminal is ready in <#${cafeChannel.id}> — [Jump to Table](${terminalMsg.url})`,
+        content: `☕ Ticket **#${orderId}** is ready in <#${cafeChannel.id}> — [Jump to Table](${terminalMsg.url})`,
         flags: MessageFlags.Ephemeral,
       });
     }
   }
 
   #renderMYODStep(session) {
+    const { orderId } = session;
     if (session.myodStep < 0) session.myodStep = 0;
 
     if (session.myodStep < myodData.steps.length) {
@@ -132,13 +184,13 @@ export class CafeCommand {
         .join('\n');
 
       const embed = new EmbedBuilder()
-        .setTitle('✨ Review Your Custom Drink')
+        .setTitle(`✨ Ticket #${orderId} • Review Your Custom Drink`)
         .setColor('#5865f2')
         .setDescription(`**Recipe:**\n${recipeLines}\n\n**Final Name:** ${customName}`);
 
       return this.#withCounter(
-        { embeds: [embed], components: getMYODButtons(true) },
-        'Your custom star-drink is ready!',
+        { embeds: [embed], components: getMYODButtons(orderId, true) },
+        `Ticket #${orderId} • Star-drink ready!`,
         'Want me to add this creation to your tray?'
       );
     }
@@ -150,28 +202,96 @@ export class CafeCommand {
       : '';
 
     const embed = new EmbedBuilder()
-      .setTitle(`✨ MYOD: Step ${session.myodStep + 1}/${myodData.steps.length}`)
+      .setTitle(`✨ Ticket #${orderId} • MYOD Step ${session.myodStep + 1}/${myodData.steps.length}`)
       .setDescription(`**${step.prompt}**\n\n${optionsText}${currentChoice}`)
       .setColor('#5865f2');
 
     return this.#withCounter(
-      { embeds: [embed], components: getMYODButtons(false) },
-      'Ooh, crafting a custom star-drink!',
+      { embeds: [embed], components: getMYODButtons(orderId, false) },
+      `Ticket #${orderId} • Custom drink!`,
       'Pick your favorite ingredients below~'
     );
   }
 
+  async #enqueueAndCook(interaction, session) {
+    const { orderId } = session;
+    session.status = 'cooking';
+    if (session.idleTimer) clearTimeout(session.idleTimer);
+
+    this.#kitchenQueue.push(orderId);
+    const queuePosition = this.#kitchenQueue.indexOf(orderId) + 1;
+
+    const { minTime, maxTime } = calculatePrepTime(session.items);
+    const prepSeconds = Math.floor(Math.random() * (maxTime - minTime + 1) + minTime);
+    // Add a small stagger per order ahead in the kitchen queue
+    const totalWaitMs = (prepSeconds + (queuePosition - 1) * 4) * 1000;
+
+    await interaction.editReply(
+      this.#withCounter(
+        { embeds: [getCookingEmbed(orderId, queuePosition, minTime, maxTime)], components: [] },
+        `Ticket #${orderId} • Queue #${queuePosition}`,
+        'Sent to the kitchen, brewing fresh~'
+      )
+    );
+
+    setTimeout(async () => {
+      if (!this.#activeOrders.has(orderId)) return;
+
+      const total = session.items.reduce((sum, item) => sum + item.price, 0) + session.tip;
+      const finalEmbed = createOrderEmbed(session.customer, session.items, session.tip, orderId).addFields({
+        name: 'Receipt Information',
+        value: `- Ticket **#${orderId}** • Ordered by <@${session.customer.id}>\n- Paid **$${total.toFixed(2)}**\n\n*Thank you for ordering!!! Have a nice day ^^*`,
+      });
+
+      await finalizeDelivery(
+        session.client,
+        session.customer,
+        finalEmbed,
+        session.deliveryType
+      );
+
+      await interaction
+        .editReply(
+          this.#withCounter(
+            {
+              content: `✅ **<@${session.customer.id}>, Ticket #${orderId} is ready and has been served!**`,
+              embeds: [finalEmbed],
+              components: [],
+            },
+            `Ticket #${orderId} Served!`,
+            `Enjoy your treat, ${session.displayName} ^^`
+          )
+        )
+        .catch(() => {});
+
+      this.#destroySession(orderId);
+    }, totalWaitMs);
+  }
+
   async handleButton(interaction) {
-    const session = this.#activeOrders.get(interaction.user.id);
+    const [, orderId, group, action, extra] = interaction.customId.split(':');
+    const session = this.#activeOrders.get(orderId);
+
     if (!session) {
-      return interaction.reply({ content: '❌ Not your order tray!', flags: MessageFlags.Ephemeral });
+      return interaction.reply({
+        content: `❌ Ticket **#${orderId}** has already closed or expired.`,
+        flags: MessageFlags.Ephemeral,
+      });
     }
 
-    const [, group, action, extra] = interaction.customId.split(':');
+    if (session.customer.id !== interaction.user.id) {
+      return interaction.reply({
+        content: `❌ Ticket **#${orderId}** belongs to **${session.displayName}**!`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
 
-    // Modals must be shown immediately without deferUpdate()
+    this.#refreshIdleTimeout(session);
+
     if (group === 'menu' && action === 'order_trigger') {
-      const modal = new ModalBuilder().setCustomId('cafe:modal:order').setTitle('Add to Tray');
+      const modal = new ModalBuilder()
+        .setCustomId(`cafe:${orderId}:modal:order`)
+        .setTitle(`Ticket #${orderId} • Add to Tray`);
       const numInput = new TextInputBuilder()
         .setCustomId('item_number')
         .setLabel('Enter Item Number')
@@ -193,7 +313,9 @@ export class CafeCommand {
     }
 
     if (group === 'myod' && action === 'choose') {
-      const modal = new ModalBuilder().setCustomId('cafe:modal:myod').setTitle('Make Your Choice');
+      const modal = new ModalBuilder()
+        .setCustomId(`cafe:${orderId}:modal:myod`)
+        .setTitle(`Ticket #${orderId} • Make Your Choice`);
       modal.addComponents(
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
@@ -210,7 +332,6 @@ export class CafeCommand {
       return interaction.reply({ content: 'Your tray is empty!', flags: MessageFlags.Ephemeral });
     }
 
-    // Acknowledge immediately so PNG rendering/upload never hits the 3s timeout
     await interaction.deferUpdate();
 
     if (group === 'menu') {
@@ -229,9 +350,9 @@ export class CafeCommand {
         this.#withCounter(
           {
             embeds: [menuLogic.createMenuEmbed(session.currentMenu, session.currentPage)],
-            components: menuLogic.getMenuButtons(),
+            components: menuLogic.getMenuButtons(orderId),
           },
-          'Take your time browsing the menu!',
+          `Ticket #${orderId} • Browsing menu!`,
           "Click 'Order Item' whenever you're ready."
         )
       );
@@ -245,9 +366,9 @@ export class CafeCommand {
           this.#withCounter(
             {
               embeds: [menuLogic.createMenuEmbed(session.currentMenu, session.currentPage)],
-              components: menuLogic.getMenuButtons(),
+              components: menuLogic.getMenuButtons(orderId),
             },
-            'Take your time browsing the menu!',
+            `Ticket #${orderId} • Browsing menu!`,
             "Click 'Order Item' whenever you're ready."
           )
         );
@@ -259,9 +380,9 @@ export class CafeCommand {
           this.#withCounter(
             {
               embeds: [menuLogic.createMenuEmbed(session.currentMenu, session.currentPage)],
-              components: menuLogic.getMenuButtons(),
+              components: menuLogic.getMenuButtons(orderId),
             },
-            'Take your time browsing the menu!',
+            `Ticket #${orderId} • Browsing menu!`,
             "Click 'Order Item' whenever you're ready."
           )
         );
@@ -279,9 +400,9 @@ export class CafeCommand {
           this.#withCounter(
             {
               embeds: [menuLogic.createMenuEmbed(session.currentMenu, session.currentPage)],
-              components: menuLogic.getMenuButtons(),
+              components: menuLogic.getMenuButtons(orderId),
             },
-            'Take your time browsing the menu!',
+            `Ticket #${orderId} • Browsing menu!`,
             "Click 'Order Item' whenever you're ready."
           )
         );
@@ -293,10 +414,10 @@ export class CafeCommand {
         return interaction.editReply(
           this.#withCounter(
             {
-              embeds: [createOrderEmbed(session.customer, session.items)],
-              components: getOrderButtons(),
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
             },
-            `Welcome back to the counter, ${session.displayName}!`,
+            `Ticket #${orderId} • Back at counter!`,
             'What else can I get for you?'
           )
         );
@@ -306,13 +427,13 @@ export class CafeCommand {
     if (group === 'order') {
       if (action === 'cancel' || action === 'reset') {
         const embed = new EmbedBuilder()
-          .setTitle(`${action.charAt(0).toUpperCase() + action.slice(1)} Order?`)
-          .setDescription(`Are you sure you want to ${action} your order?`)
+          .setTitle(`Ticket #${orderId} • ${action.charAt(0).toUpperCase() + action.slice(1)} Order?`)
+          .setDescription(`Are you sure you want to ${action} Ticket **#${orderId}**?`)
           .setColor('#e74c3c');
         return interaction.editReply(
           this.#withCounter(
-            { embeds: [embed], components: getYesNoButtons(action) },
-            `Hold on — ${action} your order?`,
+            { embeds: [embed], components: getYesNoButtons(orderId, action) },
+            `Ticket #${orderId} • ${action} order?`,
             'Just want to be completely sure!'
           )
         );
@@ -320,13 +441,13 @@ export class CafeCommand {
 
       if (action === 'checkout') {
         session.status = 'receipt';
-        const embed = createOrderEmbed(session.customer, session.items).setDescription(
+        const embed = createOrderEmbed(session.customer, session.items, 0, orderId).setDescription(
           '**Are you ready to confirm this order receipt?**'
         );
         return interaction.editReply(
           this.#withCounter(
-            { embeds: [embed], components: getYesNoButtons('receipt') },
-            "Let's double-check your order tray!",
+            { embeds: [embed], components: getYesNoButtons(orderId, 'receipt') },
+            `Ticket #${orderId} • Double-checking!`,
             'Does everything look right to you?'
           )
         );
@@ -338,13 +459,13 @@ export class CafeCommand {
         if (extra === 'yes') {
           session.status = 'delivery';
           const embed = new EmbedBuilder()
-            .setTitle('Delivery Type')
+            .setTitle(`Ticket #${orderId} • Delivery Type`)
             .setDescription('Will this be Dine-In or Takeaway?')
             .setColor('#5865f2');
           return interaction.editReply(
             this.#withCounter(
-              { embeds: [embed], components: getDeliveryButtons() },
-              'Got it! How should I pack this up?',
+              { embeds: [embed], components: getDeliveryButtons(orderId) },
+              `Ticket #${orderId} • Packing up!`,
               'Dine-In here or Takeaway to go?'
             )
           );
@@ -353,10 +474,10 @@ export class CafeCommand {
         return interaction.editReply(
           this.#withCounter(
             {
-              embeds: [createOrderEmbed(session.customer, session.items)],
-              components: getOrderButtons(),
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
             },
-            'No problem! Take another look.',
+            `Ticket #${orderId} • No problem!`,
             'Add or tweak anything you like~'
           )
         );
@@ -364,15 +485,15 @@ export class CafeCommand {
 
       if (action === 'cancel') {
         if (extra === 'yes') {
-          this.#activeOrders.delete(session.customer.id);
+          this.#destroySession(orderId);
           const cancelEmbed = new EmbedBuilder()
-            .setTitle('Order Cancelled')
+            .setTitle(`Ticket #${orderId} • Order Cancelled`)
             .setColor('#e74c3c')
-            .setDescription(`Order for <@${session.customer.id}> has been cancelled.`);
+            .setDescription(`Ticket **#${orderId}** for <@${session.customer.id}> has been cancelled.`);
           return interaction.editReply(
             this.#withCounter(
               { content: '', embeds: [cancelEmbed], components: [] },
-              'No worries at all, order cancelled!',
+              `Ticket #${orderId} cancelled!`,
               "Come back whenever you're craving a treat!"
             )
           );
@@ -380,10 +501,10 @@ export class CafeCommand {
         return interaction.editReply(
           this.#withCounter(
             {
-              embeds: [createOrderEmbed(session.customer, session.items)],
-              components: getOrderButtons(),
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
             },
-            'Glad to keep your order going!',
+            `Ticket #${orderId} • Still open!`,
             'What else can I grab for you?'
           )
         );
@@ -394,10 +515,10 @@ export class CafeCommand {
         return interaction.editReply(
           this.#withCounter(
             {
-              embeds: [createOrderEmbed(session.customer, session.items)],
-              components: getOrderButtons(),
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
             },
-            extra === 'yes' ? 'Fresh tray ready for you!' : 'Keeping your current tray!',
+            extra === 'yes' ? `Ticket #${orderId} • Tray cleared!` : `Ticket #${orderId} • Tray kept!`,
             'What would you like to order?'
           )
         );
@@ -408,13 +529,13 @@ export class CafeCommand {
       session.deliveryType = action === 'dinein' ? 'Dine-In' : 'Takeaway';
       session.status = 'tip';
       const embed = new EmbedBuilder()
-        .setTitle('Tip')
+        .setTitle(`Ticket #${orderId} • Tip`)
         .setDescription('Would you like to leave a tip for AXO?')
         .setColor('#5865f2');
       return interaction.editReply(
         this.#withCounter(
-          { embeds: [embed], components: getTipButtons() },
-          'Almost ready to send to the kitchen!',
+          { embeds: [embed], components: getTipButtons(orderId) },
+          `Ticket #${orderId} • Almost ready!`,
           'Would you like to leave a tip today?'
         )
       );
@@ -422,49 +543,7 @@ export class CafeCommand {
 
     if (group === 'tip') {
       session.tip = parseInt(action, 10) || 0;
-      session.status = 'cooking';
-
-      const { minTime, maxTime } = calculatePrepTime(session.items);
-      await interaction.editReply(
-        this.#withCounter(
-          { embeds: [getCookingEmbed(minTime, maxTime)], components: [] },
-          'Order sent straight to the kitchen!',
-          'Hang tight, brewing it fresh for you~'
-        )
-      );
-
-      const actualWaitMs = Math.floor(Math.random() * (maxTime - minTime + 1) + minTime) * 1000;
-
-      setTimeout(async () => {
-        const total = session.items.reduce((sum, item) => sum + item.price, 0) + session.tip;
-        const finalEmbed = createOrderEmbed(session.customer, session.items, session.tip).addFields({
-          name: 'Receipt Information',
-          value: `- Ordered by <@${session.customer.id}>\n- Paid **$${total.toFixed(2)}**\n\n*Thank you for ordering!!! Have a nice day ^^*`,
-        });
-
-        await finalizeDelivery(
-          interaction.client,
-          session.customer,
-          finalEmbed,
-          session.deliveryType
-        );
-
-        await interaction
-          .editReply(
-            this.#withCounter(
-              {
-                content: `✅ **<@${session.customer.id}>, your order is ready and has been served!**`,
-                embeds: [finalEmbed],
-                components: [],
-              },
-              `Thank you for ordering, ${session.displayName}!`,
-              'Enjoy your treat & have a starry day ^^'
-            )
-          )
-          .catch(() => {});
-
-        this.#activeOrders.delete(session.customer.id);
-      }, actualWaitMs);
+      await this.#enqueueAndCook(interaction, session);
       return;
     }
 
@@ -495,10 +574,10 @@ export class CafeCommand {
         return interaction.editReply(
           this.#withCounter(
             {
-              embeds: [createOrderEmbed(session.customer, session.items)],
-              components: getOrderButtons(),
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
             },
-            `Added ${customName} to your tray!`,
+            `Added ${customName} to #${orderId}!`,
             'Would you like anything else with that?'
           )
         );
@@ -510,10 +589,10 @@ export class CafeCommand {
         return interaction.editReply(
           this.#withCounter(
             {
-              embeds: [createOrderEmbed(session.customer, session.items)],
-              components: getOrderButtons(),
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
             },
-            'Custom drink cleared!',
+            `Ticket #${orderId} • Drink cleared!`,
             'What else would you like to order?'
           )
         );
@@ -522,12 +601,24 @@ export class CafeCommand {
   }
 
   async handleModal(interaction) {
-    const session = this.#activeOrders.get(interaction.user.id);
+    const [, orderId, , modalType] = interaction.customId.split(':');
+    const session = this.#activeOrders.get(orderId);
+
     if (!session) {
-      return interaction.reply({ content: 'Order session expired.', flags: MessageFlags.Ephemeral });
+      return interaction.reply({
+        content: `Ticket **#${orderId}** expired or closed.`,
+        flags: MessageFlags.Ephemeral,
+      });
     }
 
-    const [, , modalType] = interaction.customId.split(':');
+    if (session.customer.id !== interaction.user.id) {
+      return interaction.reply({
+        content: `❌ Ticket **#${orderId}** belongs to **${session.displayName}**!`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    this.#refreshIdleTimeout(session);
 
     if (modalType === 'order') {
       const itemNum = parseInt(interaction.fields.getTextInputValue('item_number'), 10);
@@ -562,10 +653,10 @@ export class CafeCommand {
       return interaction.editReply(
         this.#withCounter(
           {
-            embeds: [createOrderEmbed(session.customer, session.items)],
-            components: getOrderButtons(),
+            embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+            components: getOrderButtons(orderId),
           },
-          `Added ${finalName} to your tray!`,
+          `Added ${finalName} to #${orderId}!`,
           'Would you like anything else with that?'
         )
       );

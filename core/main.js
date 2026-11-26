@@ -16,6 +16,7 @@ class AxolosBot {
     this.#client = new Client({
       intents: [
         GatewayIntentBits.Guilds,
+        GatewayIntentBits.GuildMembers,
         GatewayIntentBits.DirectMessages,
       ],
       partials: [Partials.Channel],
@@ -38,6 +39,8 @@ class AxolosBot {
     this.#commandManager.registerMany(commands);
 
     await this.#commandManager.deployToDiscord();
+
+    this.#moduleManager.registerAllEvents(this.#client);
 
     this.#client.once(Events.ClientReady, (readyClient) => {
       readyClient.user.setPresence({

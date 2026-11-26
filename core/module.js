@@ -14,6 +14,9 @@ export class BaseModule {
   async init() {
   }
 
+  registerEvents(client) {
+  }
+
   getCommands() {
     return this.commands;
   }
@@ -51,6 +54,12 @@ export class ModuleManager {
     }
 
     return Array.from(this.#modules.values());
+  }
+
+  registerAllEvents(client) {
+    for (const mod of this.#modules.values()) {
+      mod.registerEvents(client);
+    }
   }
 
   getAllCommands() {

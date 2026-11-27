@@ -46,9 +46,8 @@ class AxolosBot {
       readyClient.user.setPresence({
         activities: [
           {
-            type: ActivityType.Custom,
-            state: 'Playing with my career',
-            name: 'Custom',
+            name: 'Playing with my career',
+            type: ActivityType.Playing,
           },
         ],
         status: 'online',

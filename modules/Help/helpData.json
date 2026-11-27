@@ -171,5 +171,25 @@
         "value": "Use **Reset Order** to clear your current items or **Cancel Order** to close your session anytime. Cooldown: **5 seconds**."
       }
     ]
+  },
+  "manage": {
+    "title": "🔔 /manage ping role — Self-Service Notification Roles",
+    "description": "Lets any server member toggle optional ping roles on or off for themselves. Running the command adds the selected role, and running it again removes it.",
+    "syntax": "/manage ping role role:<selection>",
+    "color": "#4fdc7b",
+    "fields": [
+      {
+        "name": "`role` [REQUIRED]",
+        "value": "Select which notification ping role to toggle: **Applicant Request**, **Bot Updates**, **Notes**, or **Memes**. (Default: None)"
+      },
+      {
+        "name": "Toggle Behavior",
+        "value": "If you do not currently have the selected role, AXO assigns it to you. If you already hold the role, AXO removes it immediately."
+      },
+      {
+        "name": "Access & Cooldown",
+        "value": "Available to **all server members** (no moderator role required). Responses are sent ephemerally. Cooldown: **3 seconds**."
+      }
+    ]
   }
 }

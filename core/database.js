@@ -20,7 +20,15 @@ export class DatabaseManager {
 
   async connect() {
     if (this.#db) return this.#db;
-    await this.#client.connect();
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await this.#client.connect();
+        break;
+      } catch (err) {
+        if (attempt === 2) throw err;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
     this.#db = this.#client.db(this.#dbName);
 
     if (this.#mode === 'private') {
@@ -73,6 +81,9 @@ export class DatabaseManager {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 10000,
       family: 4,
+      tls: true,
+      minVersion: 'TLSv1.2',
+      maxVersion: 'TLSv1.2',
     });
   }
 }

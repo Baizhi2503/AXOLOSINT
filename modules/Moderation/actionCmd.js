@@ -66,6 +66,27 @@ export class ActionCommand {
     }
   }
 
+  async #resolveModLogChannel(guild) {
+    const modLogId = process.env.MOD_LOG_CHANNEL_ID;
+    if (!modLogId) return null;
+
+    const channel =
+      guild.channels.cache.get(modLogId) ||
+      (await guild.channels.fetch(modLogId).catch(() => null));
+
+    return channel?.isTextBased() ? channel : null;
+  }
+
+  async #sendModLog(guild, embedPayload) {
+    const logChannel = await this.#resolveModLogChannel(guild);
+    if (!logChannel) return false;
+
+    await logChannel.send(embedPayload).catch((err) => {
+      console.error('[Moderation] Failed to send mod log embed:', err);
+    });
+    return true;
+  }
+
   #scheduleUnmute(client, record) {
     const key = `${record.guildId}:${record.userId}`;
     if (this.#muteTimers.has(key)) {
@@ -81,10 +102,44 @@ export class ActionCommand {
       if (!muteRoleId) return;
 
       const guild = await client.guilds.fetch(record.guildId).catch(() => null);
-      const member = await guild?.members.fetch(record.userId).catch(() => null);
-      if (member && member.roles.cache.has(muteRoleId)) {
-        await member.roles.remove(muteRoleId, 'Temporary mute expired').catch(() => {});
-      }
+      if (!guild) return;
+
+      const member = await guild.members.fetch(record.userId).catch(() => null);
+      if (!member || !member.roles.cache.has(muteRoleId)) return;
+
+      const removed = await member.roles
+        .remove(muteRoleId, 'Temporary mute expired')
+        .then(() => true)
+        .catch(() => false);
+
+      if (!removed) return;
+
+      const caseId = await this.#getNextCaseNumber(guild.id);
+      await this.#db.collection('mod_cases').insertOne({
+        caseId,
+        guildId: guild.id,
+        targetId: member.user.id,
+        targetTag: member.user.tag,
+        moderatorId: client.user.id,
+        moderatorTag: client.user.tag,
+        action: 'unmute',
+        reason: 'Temporary mute expired automatically',
+        duration: 'N/A',
+        createdAt: new Date(),
+      });
+
+      const expiryEmbed = new BaseEmbed({
+        title: `Case #${caseId} • Member Unmuted (Auto)`,
+        color: ACTION_META.unmute.color,
+        footer: 'AXOLOSINT • Moderation System',
+      })
+        .addField('Target', `${member.user.tag} (\`${member.user.id}\`)`, true)
+        .addField('Moderator', `${client.user.tag} (System)`, true)
+        .addField('Duration', '`N/A`', true)
+        .addField('Reason', 'Temporary mute expired automatically', false)
+        .build();
+
+      await this.#sendModLog(guild, expiryEmbed);
     }, delay);
 
     this.#muteTimers.set(key, timer);
@@ -124,6 +179,21 @@ export class ActionCommand {
     if (!interaction.member.roles.cache.has(modRoleId)) {
       return interaction.reply({
         content: 'You do not have permission to use `/action`.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (!process.env.MOD_LOG_CHANNEL_ID) {
+      return interaction.reply({
+        content: 'Configuration error: `MOD_LOG_CHANNEL_ID` is not set in `.env`.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const logChannel = await this.#resolveModLogChannel(interaction.guild);
+    if (!logChannel) {
+      return interaction.reply({
+        content: 'Configuration error: Could not access `MOD_LOG_CHANNEL_ID`. Check the channel ID and AXO\'s permissions.',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -295,7 +365,7 @@ export class ActionCommand {
       const caseEmbed = new BaseEmbed({
         title: `Case #${caseId} • ${meta.label}`,
         color: meta.color,
-        footer: `AXOLOSINT • Moderation System`,
+        footer: 'AXOLOSINT • Moderation System',
       })
         .addField('Target', `${targetUser.tag} (\`${targetUser.id}\`)`, true)
         .addField('Moderator', `${interaction.user.tag}`, true)
@@ -303,16 +373,7 @@ export class ActionCommand {
         .addField('Reason', reason, false)
         .build();
 
-      const modLogId = process.env.MOD_LOG_CHANNEL_ID;
-      if (modLogId) {
-        const logChannel =
-          guild.channels.cache.get(modLogId) ||
-          (await guild.channels.fetch(modLogId).catch(() => null));
-        if (logChannel?.isTextBased()) {
-          await logChannel.send(caseEmbed).catch(() => {});
-        }
-      }
-
+      await this.#sendModLog(guild, caseEmbed);
       await interaction.editReply(caseEmbed);
     } catch (err) {
       console.error(`[Moderation] Failed executing ${action} on ${targetId}:`, err);

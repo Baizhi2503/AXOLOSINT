@@ -62,7 +62,7 @@ export class CommandManager {
 
   async handleInteraction(interaction) {
     try {
-      if (interaction.isChatInputCommand()) {
+      if (interaction.isChatInputCommand() || interaction.isMessageContextMenuCommand()) {
         const command = this.#commands.get(interaction.commandName);
         if (!command) return;
 

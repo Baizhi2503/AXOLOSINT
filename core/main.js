@@ -7,7 +7,8 @@ import { PolyglotBridge } from './bridge.js';
 
 class AxolosBot {
   #client;
-  #dbManager;
+  #publicDbManager;
+  #privateDbManager;
   #moduleManager;
   #commandManager;
   #bridge;
@@ -21,7 +22,8 @@ class AxolosBot {
       ],
       partials: [Partials.Channel],
     });
-    this.#dbManager = new DatabaseManager(process.env.MONGO_URI);
+    this.#publicDbManager = new DatabaseManager(process.env.MONGO_URI, 'axolosint', 'public');
+    this.#privateDbManager = new DatabaseManager(process.env.MONGO_URI2, 'axolosint_private', 'private');
     this.#moduleManager = new ModuleManager();
     this.#bridge = new PolyglotBridge();
     this.#commandManager = new CommandManager(
@@ -32,8 +34,10 @@ class AxolosBot {
   }
 
   async start() {
-    const db = await this.#dbManager.connect();
-    await this.#moduleManager.loadAll(db, this.#bridge);
+    const publicDb = await this.#publicDbManager.connect();
+    const privateDb = await this.#privateDbManager.connect();
+
+    await this.#moduleManager.loadAll({ publicDb, privateDb }, this.#bridge);
 
     const commands = this.#moduleManager.getAllCommands();
     this.#commandManager.registerMany(commands);
@@ -46,7 +50,7 @@ class AxolosBot {
       readyClient.user.setPresence({
         activities: [
           {
-            name: 'Playing with my career',
+            name: 'with my career',
             type: ActivityType.Playing,
           },
         ],

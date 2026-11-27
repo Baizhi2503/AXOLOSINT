@@ -4,28 +4,36 @@ export class DatabaseManager {
   #client;
   #db = null;
   #dbName;
+  #mode;
 
-  constructor(uri, dbName = 'axolosint') {
+  constructor(uri, dbName = 'axolosint', mode = 'public') {
     if (!uri) {
-      throw new Error('[DatabaseManager] MONGO_URI is missing in environment variables.');
+      throw new Error(`[DatabaseManager] Missing MongoDB URI for "${dbName}" (${mode}).`);
     }
     this.#client = new MongoClient(uri, {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 5000,
     });
     this.#dbName = dbName;
+    this.#mode = mode;
   }
 
   async connect() {
     if (this.#db) return this.#db;
     await this.#client.connect();
     this.#db = this.#client.db(this.#dbName);
-    await this.#ensureIndexes();
-    console.log(`[DatabaseManager] Connected to MongoDB (${this.#dbName}).`);
+
+    if (this.#mode === 'private') {
+      await this.#ensurePrivateIndexes();
+    } else {
+      await this.#ensurePublicIndexes();
+    }
+
+    console.log(`[DatabaseManager] Connected to MongoDB (${this.#dbName} • ${this.#mode}).`);
     return this.#db;
   }
 
-  async #ensureIndexes() {
+  async #ensurePublicIndexes() {
     await this.#db
       .collection('user_progress')
       .createIndex({ userId: 1, deckSlug: 1 }, { unique: true });
@@ -39,6 +47,20 @@ export class DatabaseManager {
       .createIndex({ deckSlug: 1 });
   }
 
+  async #ensurePrivateIndexes() {
+    await this.#db
+      .collection('mod_cases')
+      .createIndex({ guildId: 1, caseId: -1 }, { unique: true });
+
+    await this.#db
+      .collection('mod_cases')
+      .createIndex({ guildId: 1, targetId: 1 });
+
+    await this.#db
+      .collection('mod_mutes')
+      .createIndex({ guildId: 1, userId: 1 }, { unique: true });
+  }
+
   collection(name) {
     if (!this.#db) {
       throw new Error('[DatabaseManager] Database not connected yet. Call connect() first.');
@@ -47,10 +69,10 @@ export class DatabaseManager {
   }
 
   async close() {
-    if (this.#client) {
-      await this.#client.close();
-      this.#db = null;
-      console.log('[DatabaseManager] Connection closed.');
-    }
+    this.#client = new MongoClient(uri, {
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 10000,
+      family: 4,
+    });
   }
 }

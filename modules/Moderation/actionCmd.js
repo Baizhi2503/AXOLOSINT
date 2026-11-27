@@ -1,0 +1,339 @@
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { BaseEmbed } from '../../core/embed.js';
+import { parseDuration } from './durationParser.js';
+
+const ACTION_META = {
+  warn: { label: 'Warning Issued', color: 0xffb21f },
+  mute: { label: 'Member Muted', color: 0xff9f1c },
+  unmute: { label: 'Member Unmuted', color: 0x00e5a0 },
+  kick: { label: 'Member Kicked', color: 0xff5a3c },
+  ban: { label: 'Member Banned', color: 0xe74c3c },
+  unban: { label: 'User Unbanned', color: 0x33c6ff },
+};
+
+export class ActionCommand {
+  #db;
+  #muteTimers = new Map();
+
+  constructor(db) {
+    this.#db = db;
+    this.cooldown = 3;
+
+    this.data = new SlashCommandBuilder()
+      .setName('action')
+      .setDescription('Execute a moderation action (warn, mute, unmute, kick, ban, unban)')
+      .addStringOption((opt) =>
+        opt
+          .setName('user')
+          .setDescription('Target member @mention or raw Discord User ID')
+          .setRequired(true)
+          .setMaxLength(32)
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('action')
+          .setDescription('Moderation action to perform')
+          .setRequired(true)
+          .addChoices(
+            { name: 'Warn', value: 'warn' },
+            { name: 'Mute', value: 'mute' },
+            { name: 'Unmute', value: 'unmute' },
+            { name: 'Kick', value: 'kick' },
+            { name: 'Ban', value: 'ban' },
+            { name: 'Unban', value: 'unban' }
+          )
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('reason')
+          .setDescription('Reason for this moderation action')
+          .setRequired(true)
+          .setMaxLength(400)
+      )
+      .addStringOption((opt) =>
+        opt
+          .setName('duration')
+          .setDescription('Duration for mute/ban (e.g. 30m, 6h, 7d) — defaults to permanent')
+          .setRequired(false)
+          .setMaxLength(20)
+      );
+  }
+
+  async restoreScheduledMutes(client) {
+    const activeMutes = await this.#db.collection('mod_mutes').find({}).toArray();
+    for (const record of activeMutes) {
+      this.#scheduleUnmute(client, record);
+    }
+  }
+
+  #scheduleUnmute(client, record) {
+    const key = `${record.guildId}:${record.userId}`;
+    if (this.#muteTimers.has(key)) {
+      clearTimeout(this.#muteTimers.get(key));
+    }
+
+    const delay = Math.max(0, new Date(record.expiresAt).getTime() - Date.now());
+    const timer = setTimeout(async () => {
+      this.#muteTimers.delete(key);
+      await this.#db.collection('mod_mutes').deleteOne({ guildId: record.guildId, userId: record.userId });
+
+      const muteRoleId = process.env.MUTE_ROLE_ID;
+      if (!muteRoleId) return;
+
+      const guild = await client.guilds.fetch(record.guildId).catch(() => null);
+      const member = await guild?.members.fetch(record.userId).catch(() => null);
+      if (member && member.roles.cache.has(muteRoleId)) {
+        await member.roles.remove(muteRoleId, 'Temporary mute expired').catch(() => {});
+      }
+    }, delay);
+
+    this.#muteTimers.set(key, timer);
+  }
+
+  #extractUserId(rawInput) {
+    const match = rawInput.trim().match(/^(?:<@!?)?(\d{17,20})>?$/);
+    return match ? match[1] : null;
+  }
+
+  async #getNextCaseNumber(guildId) {
+    const lastCase = await this.#db
+      .collection('mod_cases')
+      .find({ guildId })
+      .sort({ caseId: -1 })
+      .limit(1)
+      .next();
+    return (lastCase?.caseId ?? 0) + 1;
+  }
+
+  async execute(interaction) {
+    if (!interaction.inGuild()) {
+      return interaction.reply({
+        content: 'This command can only be used inside the server.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const modRoleId = process.env.MODERATOR_ROLE_ID;
+    if (!modRoleId) {
+      return interaction.reply({
+        content: 'Configuration error: `MODERATOR_ROLE_ID` is not set in `.env`.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (!interaction.member.roles.cache.has(modRoleId)) {
+      return interaction.reply({
+        content: 'You do not have permission to use `/action`.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const rawUser = interaction.options.getString('user', true);
+    const action = interaction.options.getString('action', true);
+    const reason = interaction.options.getString('reason', true);
+    const rawDuration = interaction.options.getString('duration');
+
+    const targetId = this.#extractUserId(rawUser);
+    if (!targetId) {
+      return interaction.reply({
+        content: 'Invalid `user` input. Provide a valid `@mention` or 17–20 digit Discord User ID.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (targetId === interaction.user.id) {
+      return interaction.reply({
+        content: 'You cannot run moderation actions on yourself.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (targetId === interaction.client.user.id) {
+      return interaction.reply({
+        content: 'You cannot run moderation actions on AXO.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const duration = parseDuration(rawDuration);
+    if (!duration.valid) {
+      return interaction.reply({
+        content: 'Invalid `duration` format. Use values like `15m`, `2h`, `7d`, `1w`, or leave blank for permanent.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const { guild } = interaction;
+    const targetUser = await interaction.client.users.fetch(targetId).catch(() => null);
+    if (!targetUser) {
+      return interaction.editReply({ content: `No Discord user found with ID \`${targetId}\`.` });
+    }
+
+    const targetMember = await guild.members.fetch(targetId).catch(() => null);
+    const botMember = guild.members.me;
+
+    if (targetMember) {
+      if (targetMember.id === guild.ownerId) {
+        return interaction.editReply({ content: 'Cannot moderate the server owner.' });
+      }
+      if (targetMember.roles.highest.position >= interaction.member.roles.highest.position && interaction.user.id !== guild.ownerId) {
+        return interaction.editReply({ content: 'Target member has an equal or higher role than you.' });
+      }
+      if (targetMember.roles.highest.position >= botMember.roles.highest.position) {
+        return interaction.editReply({ content: 'Target member has an equal or higher role than AXO.' });
+      }
+    }
+
+    const muteRoleId = process.env.MUTE_ROLE_ID;
+
+    try {
+      switch (action) {
+        case 'warn': {
+          if (!targetMember) {
+            return interaction.editReply({ content: 'That user is not currently in this server.' });
+          }
+          break;
+        }
+
+        case 'mute': {
+          if (!muteRoleId) {
+            return interaction.editReply({ content: 'Configuration error: `MUTE_ROLE_ID` is not set in `.env`.' });
+          }
+          if (!targetMember) {
+            return interaction.editReply({ content: 'That user is not currently in this server.' });
+          }
+          const muteRole = guild.roles.cache.get(muteRoleId) || (await guild.roles.fetch(muteRoleId).catch(() => null));
+          if (!muteRole || muteRole.position >= botMember.roles.highest.position) {
+            return interaction.editReply({ content: 'Cannot assign `MUTE_ROLE_ID` — verify the role exists and sits below AXO.' });
+          }
+
+          await targetMember.roles.add(muteRoleId, `[${interaction.user.tag}] ${reason}`);
+
+          if (!duration.permanent && duration.ms) {
+            const expiresAt = new Date(Date.now() + duration.ms);
+            const record = { guildId: guild.id, userId: targetId, expiresAt };
+            await this.#db.collection('mod_mutes').updateOne(
+              { guildId: guild.id, userId: targetId },
+              { $set: record },
+              { upsert: true }
+            );
+            this.#scheduleUnmute(interaction.client, record);
+          } else {
+            await this.#db.collection('mod_mutes').deleteOne({ guildId: guild.id, userId: targetId });
+          }
+          break;
+        }
+
+        case 'unmute': {
+          if (!muteRoleId) {
+            return interaction.editReply({ content: 'Configuration error: `MUTE_ROLE_ID` is not set in `.env`.' });
+          }
+          if (!targetMember) {
+            return interaction.editReply({ content: 'That user is not currently in this server.' });
+          }
+          await targetMember.roles.remove(muteRoleId, `[${interaction.user.tag}] ${reason}`);
+          await this.#db.collection('mod_mutes').deleteOne({ guildId: guild.id, userId: targetId });
+          const timerKey = `${guild.id}:${targetId}`;
+          if (this.#muteTimers.has(timerKey)) {
+            clearTimeout(this.#muteTimers.get(timerKey));
+            this.#muteTimers.delete(timerKey);
+          }
+          break;
+        }
+
+        case 'kick': {
+          if (!targetMember) {
+            return interaction.editReply({ content: 'That user is not currently in this server.' });
+          }
+          await this.#notifyUser(targetUser, guild.name, action, reason, 'N/A');
+          await targetMember.kick(`[${interaction.user.tag}] ${reason}`);
+          break;
+        }
+
+        case 'ban': {
+          await this.#notifyUser(targetUser, guild.name, action, reason, duration.label);
+          await guild.members.ban(targetId, {
+            reason: `[${interaction.user.tag}] (${duration.label}) ${reason}`,
+          });
+          break;
+        }
+
+        case 'unban': {
+          const existingBan = await guild.bans.fetch(targetId).catch(() => null);
+          if (!existingBan) {
+            return interaction.editReply({ content: `User \`${targetUser.tag}\` is not currently banned.` });
+          }
+          await guild.members.unban(targetId, `[${interaction.user.tag}] ${reason}`);
+          break;
+        }
+      }
+
+      if (action === 'warn' || action === 'mute' || action === 'unmute') {
+        const appliedDuration = action === 'mute' ? duration.label : 'N/A';
+        await this.#notifyUser(targetUser, guild.name, action, reason, appliedDuration);
+      }
+
+      const caseId = await this.#getNextCaseNumber(guild.id);
+      const effectiveDuration = action === 'mute' || action === 'ban' ? duration.label : 'N/A';
+
+      await this.#db.collection('mod_cases').insertOne({
+        caseId,
+        guildId: guild.id,
+        targetId: targetUser.id,
+        targetTag: targetUser.tag,
+        moderatorId: interaction.user.id,
+        moderatorTag: interaction.user.tag,
+        action,
+        reason,
+        duration: effectiveDuration,
+        createdAt: new Date(),
+      });
+
+      const meta = ACTION_META[action];
+      const caseEmbed = new BaseEmbed({
+        title: `Case #${caseId} • ${meta.label}`,
+        color: meta.color,
+        footer: `AXOLOSINT • Moderation System`,
+      })
+        .addField('Target', `${targetUser.tag} (\`${targetUser.id}\`)`, true)
+        .addField('Moderator', `${interaction.user.tag}`, true)
+        .addField('Duration', `\`${effectiveDuration}\``, true)
+        .addField('Reason', reason, false)
+        .build();
+
+      const modLogId = process.env.MOD_LOG_CHANNEL_ID;
+      if (modLogId) {
+        const logChannel =
+          guild.channels.cache.get(modLogId) ||
+          (await guild.channels.fetch(modLogId).catch(() => null));
+        if (logChannel?.isTextBased()) {
+          await logChannel.send(caseEmbed).catch(() => {});
+        }
+      }
+
+      await interaction.editReply(caseEmbed);
+    } catch (err) {
+      console.error(`[Moderation] Failed executing ${action} on ${targetId}:`, err);
+      await interaction.editReply({
+        content: `Failed to execute \`${action}\`: ${err.message}`,
+      });
+    }
+  }
+
+  async #notifyUser(user, guildName, action, reason, durationLabel) {
+    const meta = ACTION_META[action];
+    const dmEmbed = new BaseEmbed({
+      title: `${guildName} • ${meta.label}`,
+      color: meta.color,
+      footer: 'AXOLOSINT • Automated Moderation Notice',
+    })
+      .addField('Action', meta.label, true)
+      .addField('Duration', `\`${durationLabel}\``, true)
+      .addField('Reason', reason, false)
+      .build();
+
+    await user.send(dmEmbed).catch(() => {});
+  }
+}

@@ -48,7 +48,7 @@ export class DatabaseManager {
       .createIndex({ deckSlug: 1 });
 
     await this.#db
-      .collection('mod_mutes')
+      .collection('profiles')
       .createIndex({ guildId: 1, userId: 1 }, { unique: true });
   }
 

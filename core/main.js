@@ -17,6 +17,8 @@ class AxolosBot {
       intents: [
         GatewayIntentBits.Guilds,
         GatewayIntentBits.GuildMembers,
+        GatewayIntentBits.GuildMessages,
+        GatewayIntentBits.MessageContent,
         GatewayIntentBits.DirectMessages,
       ],
       partials: [Partials.Channel],

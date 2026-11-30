@@ -114,22 +114,8 @@ export class ActionCommand {
 
       if (!removed) return;
 
-      const caseId = await this.#getNextCaseNumber(guild.id);
-      await this.#db.collection('mod_cases').insertOne({
-        caseId,
-        guildId: guild.id,
-        targetId: member.user.id,
-        targetTag: member.user.tag,
-        moderatorId: client.user.id,
-        moderatorTag: client.user.tag,
-        action: 'unmute',
-        reason: 'Temporary mute expired automatically',
-        duration: 'N/A',
-        createdAt: new Date(),
-      });
-
       const expiryEmbed = new BaseEmbed({
-        title: `Case #${caseId} • Member Unmuted (Auto)`,
+        title: 'Member Unmuted (Auto)',
         color: ACTION_META.unmute.color,
         footer: 'AXOLOSINT • Moderation System',
       })
@@ -148,16 +134,6 @@ export class ActionCommand {
   #extractUserId(rawInput) {
     const match = rawInput.trim().match(/^(?:<@!?)?(\d{17,20})>?$/);
     return match ? match[1] : null;
-  }
-
-  async #getNextCaseNumber(guildId) {
-    const lastCase = await this.#db
-      .collection('mod_cases')
-      .find({ guildId })
-      .sort({ caseId: -1 })
-      .limit(1)
-      .next();
-    return (lastCase?.caseId ?? 0) + 1;
   }
 
   async execute(interaction) {
@@ -345,25 +321,10 @@ export class ActionCommand {
         await this.#notifyUser(targetUser, guild.name, action, reason, appliedDuration);
       }
 
-      const caseId = await this.#getNextCaseNumber(guild.id);
       const effectiveDuration = action === 'mute' || action === 'ban' ? duration.label : 'N/A';
-
-      await this.#db.collection('mod_cases').insertOne({
-        caseId,
-        guildId: guild.id,
-        targetId: targetUser.id,
-        targetTag: targetUser.tag,
-        moderatorId: interaction.user.id,
-        moderatorTag: interaction.user.tag,
-        action,
-        reason,
-        duration: effectiveDuration,
-        createdAt: new Date(),
-      });
-
       const meta = ACTION_META[action];
-      const caseEmbed = new BaseEmbed({
-        title: `Case #${caseId} • ${meta.label}`,
+      const logEmbed = new BaseEmbed({
+        title: meta.label,
         color: meta.color,
         footer: 'AXOLOSINT • Moderation System',
       })
@@ -373,8 +334,8 @@ export class ActionCommand {
         .addField('Reason', reason, false)
         .build();
 
-      await this.#sendModLog(guild, caseEmbed);
-      await interaction.editReply(caseEmbed);
+      await this.#sendModLog(guild, logEmbed);
+      await interaction.editReply(logEmbed);
     } catch (err) {
       console.error(`[Moderation] Failed executing ${action} on ${targetId}:`, err);
       await interaction.editReply({

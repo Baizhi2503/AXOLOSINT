@@ -6,9 +6,9 @@ import { ModcallCommand } from './modcallCmd.js';
 export default class ModerationModule extends BaseModule {
   #actionCmd;
 
-  constructor({ privateDb }) {
+  constructor({ db }) {
     super('Moderation');
-    this.#actionCmd = new ActionCommand(privateDb);
+    this.#actionCmd = new ActionCommand(db);
     this.commands.push(
       this.#actionCmd,
       new ModcallCommand()

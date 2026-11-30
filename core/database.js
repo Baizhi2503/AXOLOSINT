@@ -4,18 +4,16 @@ export class DatabaseManager {
   #client;
   #db = null;
   #dbName;
-  #mode;
 
-  constructor(uri, dbName = 'axolosint', mode = 'public') {
+  constructor(uri, dbName = 'axolosint') {
     if (!uri) {
-      throw new Error(`[DatabaseManager] Missing MongoDB URI for "${dbName}" (${mode}).`);
+      throw new Error(`[DatabaseManager] Missing MongoDB URI for "${dbName}".`);
     }
     this.#client = new MongoClient(uri, {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 5000,
     });
     this.#dbName = dbName;
-    this.#mode = mode;
   }
 
   async connect() {
@@ -30,18 +28,13 @@ export class DatabaseManager {
       }
     }
     this.#db = this.#client.db(this.#dbName);
+    await this.#ensureIndexes();
 
-    if (this.#mode === 'private') {
-      await this.#ensurePrivateIndexes();
-    } else {
-      await this.#ensurePublicIndexes();
-    }
-
-    console.log(`[DatabaseManager] Connected to MongoDB (${this.#dbName} • ${this.#mode}).`);
+    console.log(`[DatabaseManager] Connected to MongoDB (${this.#dbName}).`);
     return this.#db;
   }
 
-  async #ensurePublicIndexes() {
+  async #ensureIndexes() {
     await this.#db
       .collection('user_progress')
       .createIndex({ userId: 1, deckSlug: 1 }, { unique: true });
@@ -53,16 +46,6 @@ export class DatabaseManager {
     await this.#db
       .collection('cards')
       .createIndex({ deckSlug: 1 });
-  }
-
-  async #ensurePrivateIndexes() {
-    await this.#db
-      .collection('mod_cases')
-      .createIndex({ guildId: 1, caseId: -1 }, { unique: true });
-
-    await this.#db
-      .collection('mod_cases')
-      .createIndex({ guildId: 1, targetId: 1 });
 
     await this.#db
       .collection('mod_mutes')
@@ -77,13 +60,9 @@ export class DatabaseManager {
   }
 
   async close() {
-    this.#client = new MongoClient(uri, {
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 10000,
-      family: 4,
-      tls: true,
-      minVersion: 'TLSv1.2',
-      maxVersion: 'TLSv1.2',
-    });
+    if (this.#client) {
+      await this.#client.close();
+      this.#db = null;
+    }
   }
 }

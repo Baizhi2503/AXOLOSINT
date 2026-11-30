@@ -2,10 +2,6 @@ import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { BaseEmbed } from '../../core/embed.js';
 
 const PING_ROLES = {
-  applicant_request: {
-    label: 'Applicant Request',
-    envKey: 'APPLICANT_REQUEST_ROLE_ID',
-  },
   bot_updates: {
     label: 'Bot Updates',
     envKey: 'BOT_UPDATES_ROLE_ID',
@@ -41,7 +37,6 @@ export class ManageCommand {
                   .setDescription('Select the ping role to toggle')
                   .setRequired(true)
                   .addChoices(
-                    { name: 'Applicant Request', value: 'applicant_request' },
                     { name: 'Bot Updates', value: 'bot_updates' },
                     { name: 'Notes', value: 'notes' },
                     { name: 'Memes', value: 'memes' }

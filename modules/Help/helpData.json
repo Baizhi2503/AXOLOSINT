@@ -175,12 +175,12 @@
   "manage": {
     "title": "🔔 /manage ping role — Self-Service Notification Roles",
     "description": "Lets any server member toggle optional ping roles on or off for themselves. Running the command adds the selected role, and running it again removes it.",
-    "syntax": "/manage ping role role:<selection>",
-    "color": "#4fdc7b",
+    "syntax": "/manage ping role role:<selection>",     
+    "color": "#4fdc7b",  
     "fields": [
       {
         "name": "`role` [REQUIRED]",
-        "value": "Select which notification ping role to toggle: **Applicant Request**, **Bot Updates**, **Notes**, or **Memes**. (Default: None)"
+        "value": "Select which notification ping role to toggle: **Bot Updates**, **Notes**, or **Memes**. (Default: None)"
       },
       {
         "name": "Toggle Behavior",

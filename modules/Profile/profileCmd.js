@@ -1,0 +1,313 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+  ModalBuilder,
+  SlashCommandBuilder,
+  StringSelectMenuBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from 'discord.js';
+import { BaseEmbed } from '../../core/embed.js';
+import { CARD_THEMES, IdCardRenderer } from './idCardRenderer.js';
+
+export class ProfileCommand {
+  #profileService;
+
+  constructor(profileService) {
+    this.#profileService = profileService;
+    this.cooldown = 4;
+
+    this.data = new SlashCommandBuilder()
+      .setName('profile')
+      .setDescription('View an operator profile, stats, and AXOLOSINT ID card')
+      .addUserOption((opt) =>
+        opt.setName('user').setDescription('Member whose profile you want to inspect (defaults to you)')
+      );
+  }
+
+  #formatBar(value) {
+    const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+    const filled = Math.round(clamped / 10);
+    return `${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} \`${value}\``;
+  }
+
+  #canGenerateCard(member, targetUserId, viewerUserId) {
+    if (targetUserId === viewerUserId) return true;
+    const modRoleId = process.env.MODERATOR_ROLE_ID;
+    return Boolean(modRoleId && member?.roles?.cache?.has(modRoleId));
+  }
+
+  #buildComponents(targetUserId, viewerMember, activeTheme = 'protocol_pink') {
+    const viewerUserId = viewerMember.id;
+    const isOwner = targetUserId === viewerUserId;
+    const canGenerate = this.#canGenerateCard(viewerMember, targetUserId, viewerUserId);
+    const rows = [];
+
+    if (isOwner) {
+      const themeSelect = new StringSelectMenuBuilder()
+        .setCustomId(`profile:theme:${targetUserId}`)
+        .setPlaceholder('Select ID Card Colorway...')
+        .addOptions(
+          Object.entries(CARD_THEMES).map(([key, meta]) => ({
+            label: meta.name,
+            value: key,
+            default: key === activeTheme,
+          }))
+        );
+      rows.push(new ActionRowBuilder().addComponents(themeSelect));
+    }
+
+    if (canGenerate || isOwner) {
+      const buttonRow = new ActionRowBuilder();
+
+      if (canGenerate) {
+        buttonRow.addComponents(
+          new ButtonBuilder()
+            .setCustomId(`profile:idcard:${targetUserId}`)
+            .setLabel('Generate ID Card')
+            .setEmoji('🪪')
+            .setStyle(ButtonStyle.Primary)
+        );
+      }
+
+      if (isOwner) {
+        buttonRow.addComponents(
+          new ButtonBuilder()
+            .setCustomId(`profile:customize:${targetUserId}`)
+            .setLabel('Customize Profile')
+            .setEmoji('✏️')
+            .setStyle(ButtonStyle.Secondary)
+        );
+      }
+
+      rows.push(buttonRow);
+    }
+
+    return rows;
+  }
+
+  async execute(interaction) {
+    if (!interaction.inGuild()) {
+      return interaction.reply({
+        content: 'Profiles can only be viewed inside the server.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    await interaction.deferReply();
+    await this.#profileService.flushWrites();
+
+    const targetUser = interaction.options.getUser('user') || interaction.user;
+    const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+    const profile = await this.#profileService.getOrCreateProfile(interaction.guild.id, targetUser.id);
+
+    const joinedUnix = member?.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null;
+    const joinedDisplay = joinedUnix ? `<t:${joinedUnix}:D> (<t:${joinedUnix}:R>)` : 'Unknown';
+
+    const { stats, customization } = profile;
+    const cleanQuote = (customization.quote || '').replace(/^["']+|["']+$/g, '');
+
+    const embedBuilt = new BaseEmbed({
+      title: `🪪 Operator Profile • ${member?.displayName || targetUser.username}`,
+      description: `> *"${cleanQuote}"*`,
+      color: 0xff4f9e,
+      footer: 'AXOLOSINT • Operator Profile System',
+    })
+      .addField('Joined Server', joinedDisplay, true)
+      .addField('Dream Role', `\`${customization.dreamRole}\``, true)
+      .addField('Best Friend', `${customization.bestFriend}`, true)
+      .addField(
+        'Operator Stats',
+        [
+          `🔥 **Anger:** ${this.#formatBar(stats.anger)}`,
+          `💖 **Kindness:** ${this.#formatBar(stats.kindness)}`,
+          `✨ **Charm:** ${this.#formatBar(stats.charm)}`,
+          `🧠 **Intellect:** ${this.#formatBar(stats.intellect)}`,
+          `☀️ **Joy:** ${this.#formatBar(stats.joy)}`,
+        ].join('\n'),
+        false
+      )
+      .addField('Likes', customization.likes, true)
+      .addField('Dislikes', customization.dislikes, true)
+      .build();
+
+    embedBuilt.embeds[0].setThumbnail(targetUser.displayAvatarURL({ extension: 'png', size: 256 }));
+
+    await interaction.editReply({
+        ...embedBuilt,
+        components: this.#buildComponents(targetUser.id, interaction.member, customization.theme),
+    });
+  }
+
+  async handleSelectMenu(interaction) {
+    const [, action, targetUserId] = interaction.customId.split(':');
+    if (action !== 'theme') return;
+
+    if (interaction.user.id !== targetUserId) {
+      return interaction.reply({
+        content: 'You can only change the card theme on your own profile!',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const chosenTheme = interaction.values[0];
+    await this.#profileService.setTheme(interaction.guild.id, targetUserId, chosenTheme);
+
+    await interaction.update({
+        components: this.#buildComponents(targetUserId, interaction.member, chosenTheme),
+    });
+  }
+
+  async handleButton(interaction) {
+    const [, action, targetUserId] = interaction.customId.split(':');
+
+    if (action === 'idcard') {
+        if (!this.#canGenerateCard(interaction.member, targetUserId, interaction.user.id)) {
+            return interaction.reply({
+                content: 'Only the profile owner or a moderator can generate this ID card.',
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      await this.#profileService.flushWrites();
+
+      const targetUser = await interaction.client.users.fetch(targetUserId).catch(() => null);
+      if (!targetUser) {
+        return interaction.editReply({ content: 'Could not find that user.' });
+      }
+
+      const member = await interaction.guild.members.fetch(targetUserId).catch(() => null);
+      const profile = await this.#profileService.getOrCreateProfile(interaction.guild.id, targetUserId);
+
+      const joinedDate = member?.joinedAt
+        ? member.joinedAt.toISOString().slice(0, 10)
+        : 'Unknown';
+
+      const renderer = new IdCardRenderer();
+      const cardAttachment = await renderer.render({
+        username: member?.displayName || targetUser.username,
+        userId: targetUser.id,
+        agentNumber: profile.agentNumber,
+        avatarUrl: targetUser.displayAvatarURL({ extension: 'png', size: 512 }),
+        joinedDate,
+        stats: profile.stats,
+        customization: profile.customization,
+      });
+
+      try {
+        await interaction.user.send({
+          content: `🪪 **AXOLOSINT Operator Card for <@${targetUser.id}>**`,
+          files: [cardAttachment],
+        });
+
+        await interaction.editReply({
+          content: '📩 **Check your DMs!** I sent your animated AXOLOSINT ID card there so you can save or favorite it.',
+        });
+      } catch {
+        await interaction.editReply({
+          content: '❌ I couldn’t DM you! Please **turn on your Direct Messages** for this server and click **Generate ID Card** again.',
+        });
+      }
+      return;
+    }
+
+    if (action === 'customize') {
+      if (interaction.user.id !== targetUserId) {
+        return interaction.reply({
+          content: 'You can only customize your own profile!',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      const profile = await this.#profileService.getOrCreateProfile(interaction.guild.id, targetUserId);
+      const c = profile.customization;
+
+      const modal = new ModalBuilder()
+        .setCustomId(`profile:modal:${targetUserId}`)
+        .setTitle('Customize Your AXOLOSINT Profile');
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('likes')
+            .setLabel('Likes')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(100)
+            .setValue(c.likes === 'Not set yet' ? '' : c.likes)
+            .setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('dislikes')
+            .setLabel('Dislikes')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(100)
+            .setValue(c.dislikes === 'Not set yet' ? '' : c.dislikes)
+            .setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('dreamRole')
+            .setLabel('Dream Cybersecurity Role')
+            .setStyle(TextInputStyle.Short)
+            .setPlaceholder('e.g. Red Teamer, SOC Analyst, Malware Researcher')
+            .setMaxLength(60)
+            .setValue(c.dreamRole === 'OPERATOR' ? '' : c.dreamRole)
+            .setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('quote')
+            .setLabel('Personal Quote (no outer quotes needed)')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(100)
+            .setValue(c.quote === 'Exploring the digital frontier.' ? '' : c.quote)
+            .setRequired(false)
+        ),
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('bestFriend')
+            .setLabel('Best Friend from AXOLOSINT')
+            .setStyle(TextInputStyle.Short)
+            .setMaxLength(40)
+            .setValue(c.bestFriend === 'AXO' ? '' : c.bestFriend)
+            .setRequired(false)
+        )
+      );
+
+      await interaction.showModal(modal);
+    }
+  }
+
+  async handleModal(interaction) {
+    const [, , targetUserId] = interaction.customId.split(':');
+    if (interaction.user.id !== targetUserId) {
+      return interaction.reply({
+        content: 'This customization modal does not belong to you.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    const likes = interaction.fields.getTextInputValue('likes').trim();
+    const dislikes = interaction.fields.getTextInputValue('dislikes').trim();
+    const dreamRole = interaction.fields.getTextInputValue('dreamRole').trim();
+    const quote = interaction.fields.getTextInputValue('quote').trim().replace(/^["']+|["']+$/g, '');
+    const bestFriend = interaction.fields.getTextInputValue('bestFriend').trim();
+
+    await this.#profileService.updateCustomization(interaction.guild.id, targetUserId, {
+      likes: likes || undefined,
+      dislikes: dislikes || undefined,
+      dreamRole: dreamRole || undefined,
+      quote: quote || undefined,
+      bestFriend: bestFriend || undefined,
+    });
+
+    await interaction.editReply({
+      content: '✅ Your operator dossier has been updated! Click **Generate ID Card** to render your new Valorant-style badge.',
+    });
+  }
+}

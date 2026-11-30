@@ -191,5 +191,29 @@
         "value": "Available to **all server members** (no moderator role required). Responses are sent ephemerally. Cooldown: **3 seconds**."
       }
     ]
+  },
+  "profile": {
+    "title": "🪪 /profile — Operator Stats & Neon Identity Card",
+    "description": "Displays an operator's server join date, live personality/skill stats (Anger, Kindness, Charm, Intellect, Joy), custom dossier fields, and generates a neon-pink AXOLOSINT ID card.",
+    "syntax": "/profile [user]",
+    "color": "#ff4f9e",
+    "fields": [
+      {
+        "name": "`user` [OPTIONAL]",
+        "value": "Mention any server member to inspect their operator profile and generate their ID card. (Default: Command Caller)"
+      },
+      {
+        "name": "Live Chat Stat Tracking",
+        "value": "AXO passively analyzes server messages through a rate-limited, batched Rust Aho-Corasick engine to adjust **Anger**, **Kindness**, **Charm**, **Intellect**, and **Joy** based on detected phrases."
+      },
+      {
+        "name": "🪪 Generate ID Card",
+        "value": "Click **Generate ID Card** below any profile to render a custom neon-pink `880x520` AXOLOSINT operator badge with live stat bars and mascot art."
+      },
+      {
+        "name": "✏️ Customize Profile",
+        "value": "When viewing your own profile, click **Customize Profile** to open a modal and set your **Likes**, **Dislikes**, **Dream Cybersecurity Role**, **Quote**, and **Best Friend from AXOLOSINT**."
+      }
+    ]
   }
 }

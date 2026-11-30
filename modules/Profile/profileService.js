@@ -1,0 +1,191 @@
+export const STAT_KEYS = ['anger', 'kindness', 'charm', 'intellect', 'joy'];
+
+export const DEFAULT_STATS = {
+  anger: 10,
+  kindness: 10,
+  charm: 10,
+  intellect: 10,
+  joy: 10,
+};
+
+export const DEFAULT_CUSTOMIZATION = {
+  likes: 'Not set yet',
+  dislikes: 'Not set yet',
+  dreamRole: 'OPERATOR',
+  quote: 'Exploring the digital frontier.',
+  bestFriend: 'AXO',
+  theme: 'protocol_pink',
+};
+
+export class ProfileService {
+  #db;
+  #pendingWrites = new Map();
+  #flushInterval;
+
+  constructor(db) {
+    this.#db = db;
+    this.#flushInterval = setInterval(() => this.flushWrites(), 10_000);
+  }
+
+ async #getNextAgentNumber(guildId) {
+    const res = await this.#db.collection('counters').findOneAndUpdate(
+      { _id: `agent_num:${guildId}` },
+      { $inc: { seq: 1 } },
+      { upsert: true, returnDocument: 'after' }
+    );
+    return Number(res?.seq ?? 1);
+  }
+
+  async getOrCreateProfile(guildId, userId) {
+    const col = this.#db.collection('profiles');
+    const existing = await col.findOne({ guildId, userId });
+    if (existing) {
+      if (!existing.agentNumber) {
+        const agentNumber = await this.#getNextAgentNumber(guildId);
+        await col.updateOne({ guildId, userId }, { $set: { agentNumber } });
+        existing.agentNumber = agentNumber;
+      }
+      return {
+        ...existing,
+        customization: { ...DEFAULT_CUSTOMIZATION, ...(existing.customization || {}) },
+      };
+    }
+
+    const agentNumber = await this.#getNextAgentNumber(guildId);
+    const fresh = {
+      guildId,
+      userId,
+      agentNumber,
+      stats: { ...DEFAULT_STATS },
+      customization: { ...DEFAULT_CUSTOMIZATION },
+      badges: [],
+      messagesScored: 0,
+      updatedAt: new Date(),
+    };
+
+    await col.updateOne(
+      { guildId, userId },
+      { $setOnInsert: fresh },
+      { upsert: true }
+    );
+    return fresh;
+  }
+
+  queueStatDelta(guildId, userId, deltas, messageCount = 1) {
+    const key = `${guildId}:${userId}`;
+    const current = this.#pendingWrites.get(key) || {
+      guildId,
+      userId,
+      anger: 0,
+      kindness: 0,
+      charm: 0,
+      intellect: 0,
+      joy: 0,
+      messagesScored: 0,
+    };
+
+    for (const stat of STAT_KEYS) {
+      current[stat] += Number(deltas[stat] || 0);
+    }
+    current.messagesScored += messageCount;
+    this.#pendingWrites.set(key, current);
+  }
+
+  async adjustStats(guildId, userId, deltas) {
+    const incFields = {};
+    for (const stat of STAT_KEYS) {
+      if (deltas[stat]) {
+        incFields[`stats.${stat}`] = Number(deltas[stat]);
+      }
+    }
+    if (!Object.keys(incFields).length) return;
+
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId },
+      {
+        $inc: incFields,
+        $set: { updatedAt: new Date() },$setOnInsert: {
+          guildId,
+          userId,
+          customization: { ...DEFAULT_CUSTOMIZATION },
+          badges: [],
+          messagesScored: 0,
+        },
+      },
+      { upsert: true }
+    );
+  }
+
+  async updateCustomization(guildId, userId, customization) {
+    const existing = await this.getOrCreateProfile(guildId, userId);
+    const prev = existing.customization || DEFAULT_CUSTOMIZATION;
+
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId },
+      {
+        $set: {
+          customization: {
+            likes: customization.likes ?? prev.likes,
+            dislikes: customization.dislikes ?? prev.dislikes,
+            dreamRole: customization.dreamRole ?? prev.dreamRole,
+            quote: customization.quote ?? prev.quote,
+            bestFriend: customization.bestFriend ?? prev.bestFriend,
+            theme: customization.theme ?? prev.theme ?? DEFAULT_CUSTOMIZATION.theme,
+          },
+          updatedAt: new Date(),
+        },
+      }
+    );
+  }
+
+  async setTheme(guildId, userId, theme) {
+    await this.getOrCreateProfile(guildId, userId);
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId },
+      {
+        $set: {
+          'customization.theme': theme,
+          updatedAt: new Date(),
+        },
+      }
+    );
+  }
+
+  async flushWrites() {
+    if (this.#pendingWrites.size === 0) return;
+
+    const batch = Array.from(this.#pendingWrites.values());
+    this.#pendingWrites.clear();
+
+    const ops = batch.map((item) => ({
+      updateOne: {
+        filter: { guildId: item.guildId, userId: item.userId },
+        update: {
+          $inc: {
+            'stats.anger': item.anger,
+            'stats.kindness': item.kindness,
+            'stats.charm': item.charm,
+            'stats.intellect': item.intellect,
+            'stats.joy': item.joy,
+            messagesScored: item.messagesScored,
+          },
+          $set: { updatedAt: new Date() },$setOnInsert: {
+            guildId: item.guildId,
+            userId: item.userId,
+            customization: { ...DEFAULT_CUSTOMIZATION },
+            badges: [],
+          },
+        },
+        upsert: true,
+      },
+    }));
+
+    await this.#db.collection('profiles').bulkWrite(ops, { ordered: false }).catch((err) => {
+      console.error('[ProfileService] Bulk stat write failed:', err);
+    });
+  }
+
+  destroy() {
+    clearInterval(this.#flushInterval);
+  }
+}

@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const USER_COOLDOWN_MS = 8_000;
-const BATCH_FLUSH_MS = 500;
-const MAX_BATCH_SIZE = 20;
+const USER_COOLDOWN_MS = 25_000;
+const BATCH_FLUSH_MS = 1_000;
+const MAX_BATCH_SIZE = 25;
 const MAX_QUEUE_SIZE = 250;
 
 export class StatAnalyzerPool {

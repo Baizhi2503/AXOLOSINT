@@ -40,6 +40,7 @@ struct StatDelta {
     charm: i32,
     intellect: i32,
     joy: i32,
+    matched_phrases: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -101,6 +102,9 @@ fn main() {
                 msg_delta.charm += rule.charm;
                 msg_delta.intellect += rule.intellect;
                 msg_delta.joy += rule.joy;
+                if !msg_delta.matched_phrases.contains(&rule.pattern) {
+                    msg_delta.matched_phrases.push(rule.pattern.clone());
+                }
                 matched_any = true;
             }
 
@@ -111,6 +115,11 @@ fn main() {
                 entry.charm = (entry.charm + msg_delta.charm).clamp(-15, 15);
                 entry.intellect = (entry.intellect + msg_delta.intellect).clamp(-15, 15);
                 entry.joy = (entry.joy + msg_delta.joy).clamp(-15, 15);
+                for phrase in msg_delta.matched_phrases {
+                    if !entry.matched_phrases.contains(&phrase) {
+                        entry.matched_phrases.push(phrase);
+                    }
+                }
             }
         }
 

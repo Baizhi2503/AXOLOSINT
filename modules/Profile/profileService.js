@@ -19,11 +19,13 @@ export const DEFAULT_CUSTOMIZATION = {
 
 export class ProfileService {
   #db;
+  #statLogger;
   #pendingWrites = new Map();
   #flushInterval;
 
-  constructor(db) {
+  constructor(db, statLogger = null) {
     this.#db = db;
+    this.#statLogger = statLogger;
     this.#flushInterval = setInterval(() => this.flushWrites(), 10_000);
   }
 
@@ -89,31 +91,37 @@ export class ProfileService {
     }
     current.messagesScored += messageCount;
     this.#pendingWrites.set(key, current);
+
+    const triggers = Array.isArray(deltas.matched_phrases) && deltas.matched_phrases.length
+      ? deltas.matched_phrases.map((p) => `"${p}"`).join(', ')
+      : 'Chat';
+
+    this.#statLogger?.record(guildId, userId, deltas, triggers);
   }
 
-  async adjustStats(guildId, userId, deltas) {
-    const incFields = {};
-    for (const stat of STAT_KEYS) {
-      if (deltas[stat]) {
-        incFields[`stats.${stat}`] = Number(deltas[stat]);
-      }
-    }
-    if (!Object.keys(incFields).length) return;
+  async adjustStats(guildId, userId, deltas, source = 'Activity') {
+    const hasDelta = STAT_KEYS.some((stat) => Number(deltas[stat] || 0) !== 0);
+    if (!hasDelta) return;
+
+    await this.getOrCreateProfile(guildId, userId);
 
     await this.#db.collection('profiles').updateOne(
       { guildId, userId },
-      {
-        $inc: incFields,
-        $set: { updatedAt: new Date() },$setOnInsert: {
-          guildId,
-          userId,
-          customization: { ...DEFAULT_CUSTOMIZATION },
-          badges: [],
-          messagesScored: 0,
+      [
+        {
+          $set: {
+            'stats.anger': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.anger', 10] }, Number(deltas.anger || 0)] }] }] },
+            'stats.kindness': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.kindness', 10] }, Number(deltas.kindness || 0)] }] }] },
+            'stats.charm': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.charm', 10] }, Number(deltas.charm || 0)] }] }] },
+            'stats.intellect': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.intellect', 10] }, Number(deltas.intellect || 0)] }] }] },
+            'stats.joy': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.joy', 10] }, Number(deltas.joy || 0)] }] }] },
+            updatedAt: new Date(),
+          },
         },
-      },
-      { upsert: true }
+      ]
     );
+
+    this.#statLogger?.record(guildId, userId, deltas, source);
   }
 
   async updateCustomization(guildId, userId, customization) {

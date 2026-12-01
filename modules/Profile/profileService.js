@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export const STAT_KEYS = ['anger', 'kindness', 'charm', 'intellect', 'joy'];
 
 export const DEFAULT_STATS = {
@@ -21,6 +23,7 @@ export class ProfileService {
   #db;
   #statLogger;
   #pendingWrites = new Map();
+  #processedBatchIds = new Set();
   #flushInterval;
 
   constructor(db, statLogger = null) {
@@ -29,7 +32,7 @@ export class ProfileService {
     this.#flushInterval = setInterval(() => this.flushWrites(), 10_000);
   }
 
- async #getNextAgentNumber(guildId) {
+  async #getNextAgentNumber(guildId) {
     const res = await this.#db.collection('counters').findOneAndUpdate(
       { _id: `agent_num:${guildId}` },
       { $inc: { seq: 1 } },
@@ -92,9 +95,10 @@ export class ProfileService {
     current.messagesScored += messageCount;
     this.#pendingWrites.set(key, current);
 
-    const triggers = Array.isArray(deltas.matched_phrases) && deltas.matched_phrases.length
-      ? deltas.matched_phrases.map((p) => `"${p}"`).join(', ')
-      : 'Chat';
+    const triggers =
+      Array.isArray(deltas.matched_phrases) && deltas.matched_phrases.length
+        ? deltas.matched_phrases.map((p) => `"${p}"`).join(', ')
+        : 'Chat';
 
     this.#statLogger?.record(guildId, userId, deltas, triggers);
   }
@@ -162,29 +166,35 @@ export class ProfileService {
   async flushWrites() {
     if (this.#pendingWrites.size === 0) return;
 
+    const batchId = crypto.randomBytes(6).toString('hex');
+    if (this.#processedBatchIds.has(batchId)) return;
+    this.#processedBatchIds.add(batchId);
+    setTimeout(() => this.#processedBatchIds.delete(batchId), 60_000);
+
     const batch = Array.from(this.#pendingWrites.values());
     this.#pendingWrites.clear();
+
+    for (const item of batch) {
+      await this.getOrCreateProfile(item.guildId, item.userId);
+    }
 
     const ops = batch.map((item) => ({
       updateOne: {
         filter: { guildId: item.guildId, userId: item.userId },
-        update: {
-          $inc: {
-            'stats.anger': item.anger,
-            'stats.kindness': item.kindness,
-            'stats.charm': item.charm,
-            'stats.intellect': item.intellect,
-            'stats.joy': item.joy,
-            messagesScored: item.messagesScored,
+        update: [
+          {
+            $set: {
+              'stats.anger': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.anger', 10] }, item.anger] }] }] },
+              'stats.kindness': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.kindness', 10] }, item.kindness] }] }] },
+              'stats.charm': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.charm', 10] }, item.charm] }] }] },
+              'stats.intellect': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.intellect', 10] }, item.intellect] }] }] },
+              'stats.joy': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.joy', 10] }, item.joy] }] }] },
+              messagesScored: { $add: [{ $ifNull: ['$messagesScored', 0] }, item.messagesScored] },
+              lastFlushBatchId: batchId,
+              updatedAt: new Date(),
+            },
           },
-          $set: { updatedAt: new Date() },$setOnInsert: {
-            guildId: item.guildId,
-            userId: item.userId,
-            customization: { ...DEFAULT_CUSTOMIZATION },
-            badges: [],
-          },
-        },
-        upsert: true,
+        ],
       },
     }));
 

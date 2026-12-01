@@ -3,6 +3,7 @@ import { Collection, MessageFlags, REST, Routes } from 'discord.js';
 export class CommandManager {
   #commands = new Collection();
   #cooldowns = new Map();
+  #inFlightKeys = new Set();
   #defaultCooldownSeconds;
   #token;
   #clientId;
@@ -61,6 +62,23 @@ export class CommandManager {
   }
 
   async handleInteraction(interaction) {
+    const actionKey = interaction.customId || interaction.commandName || interaction.id;
+    const lockKey = `${interaction.user.id}:${actionKey}`;
+
+    if (this.#inFlightKeys.has(lockKey)) {
+      if (!interaction.replied && !interaction.deferred) {
+        await interaction
+          .reply({
+            content: '⏳ Already processing your previous request—hang tight.',
+            flags: MessageFlags.Ephemeral,
+          })
+          .catch(() => {});
+      }
+      return;
+    }
+
+    this.#inFlightKeys.add(lockKey);
+
     try {
       if (interaction.isChatInputCommand() || interaction.isMessageContextMenuCommand()) {
         const command = this.#commands.get(interaction.commandName);
@@ -106,8 +124,8 @@ export class CommandManager {
       }
     } catch (err) {
       console.error('[CommandManager] Interaction error:', err);
-      if (err.code === 10062) return; 
-      
+      if (err.code === 10062) return;
+
       try {
         const errorMsg = {
           content: 'An error occurred processing this interaction.',
@@ -120,6 +138,8 @@ export class CommandManager {
         }
       } catch {
       }
+    } finally {
+      this.#inFlightKeys.delete(lockKey);
     }
   }
 }

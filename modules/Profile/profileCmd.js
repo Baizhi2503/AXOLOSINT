@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   MessageFlags,
@@ -14,6 +16,7 @@ import { CARD_THEMES, IdCardRenderer } from './idCardRenderer.js';
 
 export class ProfileCommand {
   #profileService;
+  #cardCache = new Map();
 
   constructor(profileService) {
     this.#profileService = profileService;
@@ -25,6 +28,14 @@ export class ProfileCommand {
       .addUserOption((opt) =>
         opt.setName('user').setDescription('Member whose profile you want to inspect (defaults to you)')
       );
+  }
+
+  #computeCardHash(payload) {
+    return crypto
+      .createHash('sha256')
+      .update(JSON.stringify(payload))
+      .digest('hex')
+      .slice(0, 16);
   }
 
   #formatBar(value) {
@@ -136,8 +147,8 @@ export class ProfileCommand {
     embedBuilt.embeds[0].setThumbnail(targetUser.displayAvatarURL({ extension: 'png', size: 256 }));
 
     await interaction.editReply({
-        ...embedBuilt,
-        components: this.#buildComponents(targetUser.id, interaction.member, customization.theme),
+      ...embedBuilt,
+      components: this.#buildComponents(targetUser.id, interaction.member, customization.theme),
     });
   }
 
@@ -156,7 +167,7 @@ export class ProfileCommand {
     await this.#profileService.setTheme(interaction.guild.id, targetUserId, chosenTheme);
 
     await interaction.update({
-        components: this.#buildComponents(targetUserId, interaction.member, chosenTheme),
+      components: this.#buildComponents(targetUserId, interaction.member, chosenTheme),
     });
   }
 
@@ -164,12 +175,13 @@ export class ProfileCommand {
     const [, action, targetUserId] = interaction.customId.split(':');
 
     if (action === 'idcard') {
-        if (!this.#canGenerateCard(interaction.member, targetUserId, interaction.user.id)) {
-            return interaction.reply({
-                content: 'Only the profile owner or a moderator can generate this ID card.',
-                flags: MessageFlags.Ephemeral,
-            });
-        }
+      if (!this.#canGenerateCard(interaction.member, targetUserId, interaction.user.id)) {
+        return interaction.reply({
+          content: 'Only the profile owner or a moderator can generate this ID card.',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       await this.#profileService.flushWrites();
 
@@ -185,8 +197,7 @@ export class ProfileCommand {
         ? member.joinedAt.toISOString().slice(0, 10)
         : 'Unknown';
 
-      const renderer = new IdCardRenderer();
-      const cardAttachment = await renderer.render({
+      const renderInput = {
         username: member?.displayName || targetUser.username,
         userId: targetUser.id,
         agentNumber: profile.agentNumber,
@@ -194,6 +205,20 @@ export class ProfileCommand {
         joinedDate,
         stats: profile.stats,
         customization: profile.customization,
+      };
+
+      const cacheKey = `${targetUser.id}:${this.#computeCardHash(renderInput)}`;
+      let cachedBuffer = this.#cardCache.get(cacheKey);
+
+      if (!cachedBuffer) {
+        const rendered = await new IdCardRenderer().render(renderInput);
+        cachedBuffer = rendered.attachment;
+        this.#cardCache.set(cacheKey, cachedBuffer);
+        setTimeout(() => this.#cardCache.delete(cacheKey), 10 * 60 * 1000);
+      }
+
+      const cardAttachment = new AttachmentBuilder(cachedBuffer, {
+        name: 'axolosint-id-card.gif',
       });
 
       try {

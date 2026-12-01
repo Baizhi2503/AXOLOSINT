@@ -50,6 +50,14 @@ export class DatabaseManager {
     await this.#db
       .collection('profiles')
       .createIndex({ guildId: 1, userId: 1 }, { unique: true });
+
+    await this.#db
+      .collection('referral_ciphers')
+      .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+      
+    await this.#db
+      .collection('referral_support_kicks')
+      .createIndex({ kickAt: 1 }, { expireAfterSeconds: 3600 });
   }
 
   collection(name) {

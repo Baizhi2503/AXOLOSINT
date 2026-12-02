@@ -66,6 +66,54 @@ export class ActionCommand {
     }
   }
 
+  async applySystemMute(client, guildId, userId, durationMs, reason) {
+    const muteRoleId = process.env.MUTE_ROLE_ID;
+    if (!muteRoleId) return false;
+
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return false;
+
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member || member.id === guild.ownerId) return false;
+
+    const botMember = guild.members.me;
+    const muteRole =
+      guild.roles.cache.get(muteRoleId) ||
+      (await guild.roles.fetch(muteRoleId).catch(() => null));
+
+    if (!muteRole || muteRole.position >= botMember.roles.highest.position) return false;
+    if (member.roles.highest.position >= botMember.roles.highest.position) return false;
+
+    await member.roles.add(muteRoleId, `[AXO Auto-Mod] ${reason}`);
+
+    const expiresAt = new Date(Date.now() + durationMs);
+    const record = { guildId: guild.id, userId, expiresAt };
+    await this.#db.collection('mod_mutes').updateOne(
+      { guildId: guild.id, userId },
+      { $set: record },
+      { upsert: true }
+    );
+    this.#scheduleUnmute(client, record);
+
+    const minutes = Math.round(durationMs / 60_000);
+    const durationLabel = minutes === 60 ? '1 hour' : `${minutes} minutes`;
+    await this.#notifyUser(member.user, guild.name, 'mute', reason, durationLabel);
+
+    const logEmbed = new BaseEmbed({
+      title: 'Member Muted (Auto-Mod)',
+      color: ACTION_META.mute.color,
+      footer: 'AXOLOSINT • Automated Moderation System',
+    })
+      .addField('Target', `${member.user.tag} (\`${member.user.id}\`)`, true)
+      .addField('Moderator', `${client.user.tag} (System)`, true)
+      .addField('Duration', `\`${durationLabel}\``, true)
+      .addField('Reason', reason, false)
+      .build();
+
+    await this.#sendModLog(guild, logEmbed);
+    return true;
+  }
+
   async #resolveModLogChannel(guild) {
     const modLogId = process.env.MOD_LOG_CHANNEL_ID;
     if (!modLogId) return null;

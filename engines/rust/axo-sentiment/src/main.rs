@@ -33,20 +33,20 @@ struct BatchRequest {
     messages: Vec<MessageInput>,
 }
 
-#[derive(Serialize, Default, Clone)]
-struct StatDelta {
+#[derive(Serialize, Clone)]
+struct PhraseHit {
+    pattern: String,
     anger: i32,
     kindness: i32,
     charm: i32,
     intellect: i32,
     joy: i32,
-    matched_phrases: Vec<String>,
 }
 
 #[derive(Serialize)]
 struct BatchResponse {
     batch_id: String,
-    deltas: HashMap<String, StatDelta>,
+    hits: HashMap<String, Vec<PhraseHit>>,
 }
 
 fn is_word_boundary(bytes: &[u8], start: usize, end: usize) -> bool {
@@ -85,47 +85,40 @@ fn main() {
             continue;
         };
 
-        let mut user_deltas: HashMap<String, StatDelta> = HashMap::new();
+        let mut user_hits: HashMap<String, Vec<PhraseHit>> = HashMap::new();
 
         for msg in req.messages {
             let bytes = msg.content.as_bytes();
-            let mut msg_delta = StatDelta::default();
-            let mut matched_any = false;
+            let mut seen_in_msg = Vec::new();
+            let mut msg_hits = Vec::new();
 
             for mat in ac.find_iter(&msg.content) {
                 if !is_word_boundary(bytes, mat.start(), mat.end()) {
                     continue;
                 }
                 let rule = &rules[mat.pattern().as_usize()];
-                msg_delta.anger += rule.anger;
-                msg_delta.kindness += rule.kindness;
-                msg_delta.charm += rule.charm;
-                msg_delta.intellect += rule.intellect;
-                msg_delta.joy += rule.joy;
-                if !msg_delta.matched_phrases.contains(&rule.pattern) {
-                    msg_delta.matched_phrases.push(rule.pattern.clone());
+                if seen_in_msg.contains(&rule.pattern) {
+                    continue;
                 }
-                matched_any = true;
+                seen_in_msg.push(rule.pattern.clone());
+                msg_hits.push(PhraseHit {
+                    pattern: rule.pattern.clone(),
+                    anger: rule.anger,
+                    kindness: rule.kindness,
+                    charm: rule.charm,
+                    intellect: rule.intellect,
+                    joy: rule.joy,
+                });
             }
 
-            if matched_any {
-                let entry = user_deltas.entry(msg.user_id).or_default();
-                entry.anger = (entry.anger + msg_delta.anger).clamp(-15, 15);
-                entry.kindness = (entry.kindness + msg_delta.kindness).clamp(-15, 15);
-                entry.charm = (entry.charm + msg_delta.charm).clamp(-15, 15);
-                entry.intellect = (entry.intellect + msg_delta.intellect).clamp(-15, 15);
-                entry.joy = (entry.joy + msg_delta.joy).clamp(-15, 15);
-                for phrase in msg_delta.matched_phrases {
-                    if !entry.matched_phrases.contains(&phrase) {
-                        entry.matched_phrases.push(phrase);
-                    }
-                }
+            if !msg_hits.is_empty() {
+                user_hits.entry(msg.user_id).or_default().extend(msg_hits);
             }
         }
 
         let resp = BatchResponse {
             batch_id: req.batch_id,
-            deltas: user_deltas,
+            hits: user_hits,
         };
 
         if let Ok(json_out) = serde_json::to_string(&resp) {

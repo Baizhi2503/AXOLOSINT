@@ -24,6 +24,7 @@ export class ProfileService {
   #statLogger;
   #pendingWrites = new Map();
   #processedBatchIds = new Set();
+  #leaderboardCache = new Map();
   #flushInterval;
 
   constructor(db, statLogger = null) {
@@ -109,23 +110,126 @@ export class ProfileService {
 
     await this.getOrCreateProfile(guildId, userId);
 
+    const setFields = { updatedAt: new Date() };
+    for (const stat of STAT_KEYS) {
+      const delta = Number(deltas[stat] || 0);
+      setFields[`stats.${stat}`] = {
+        $max: [0, { $min: [100, { $add: [{ $ifNull: [`$stats.${stat}`, 10] }, delta] }] }],
+      };
+    }
+
     await this.#db.collection('profiles').updateOne(
       { guildId, userId },
-      [
-        {
-          $set: {
-            'stats.anger': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.anger', 10] }, Number(deltas.anger || 0)] }] }] },
-            'stats.kindness': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.kindness', 10] }, Number(deltas.kindness || 0)] }] }] },
-            'stats.charm': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.charm', 10] }, Number(deltas.charm || 0)] }] }] },
-            'stats.intellect': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.intellect', 10] }, Number(deltas.intellect || 0)] }] }] },
-            'stats.joy': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.joy', 10] }, Number(deltas.joy || 0)] }] }] },
-            updatedAt: new Date(),
-          },
-        },
-      ]
+      [{ $set: setFields }]
     );
 
+    this.#leaderboardCache.clear();
     this.#statLogger?.record(guildId, userId, deltas, source);
+  }
+
+  async getLeaderboard(guildId, category = 'average', limit = 10) {
+    const validCategories = ['average', ...STAT_KEYS];
+    const safeCategory = validCategories.includes(category) ? category : 'average';
+    const cacheKey = `${guildId}:${safeCategory}:${limit}`;
+
+    const cached = this.#leaderboardCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+
+    const col = this.#db.collection('profiles');
+    const sortField = safeCategory === 'average' ? 'averageScore' : `stats.${safeCategory}`;
+
+    const pipeline = [
+      { $match: { guildId } },
+      {
+        $addFields: {
+          averageScore: {
+            $round: [
+              {
+                $avg: [
+                  { $ifNull: ['$stats.anger', 10] },
+                  { $ifNull: ['$stats.kindness', 10] },
+                  { $ifNull: ['$stats.charm', 10] },
+                  { $ifNull: ['$stats.intellect', 10] },
+                  { $ifNull: ['$stats.joy', 10] },
+                ],
+              },
+              1,
+            ],
+          },
+        },
+      },
+      {
+        $sort: { [sortField]: -1, messagesScored: -1, agentNumber: 1, }, }, {$limit: limit },
+      {
+        $project: {
+          _id: 0,
+          userId: 1,
+          agentNumber: 1,
+          stats: 1,
+          averageScore: 1,
+          messagesScored: 1,
+        },
+      },
+    ];
+
+    const topEntries = await col.aggregate(pipeline).toArray();
+
+    this.#leaderboardCache.set(cacheKey, {
+      data: topEntries,
+      expiresAt: Date.now() + 30_000,
+    });
+
+    return topEntries;
+  }
+
+  async getUserRank(guildId, userId, category = 'average') {
+    const profile = await this.getOrCreateProfile(guildId, userId);
+    const s = profile.stats;
+    const avg = Number(
+      (((s.anger ?? 10) + (s.kindness ?? 10) + (s.charm ?? 10) + (s.intellect ?? 10) + (s.joy ?? 10)) / 5).toFixed(1)
+    );
+
+    const col = this.#db.collection('profiles');
+
+    if (category === 'average') {
+      const higherCount = await col
+        .aggregate([
+          { $match: { guildId } },
+          {
+            $addFields: {
+              averageScore: {
+                $round: [
+                  {
+                    $avg: [
+                      { $ifNull: ['$stats.anger', 10] },
+                      { $ifNull: ['$stats.kindness', 10] },
+                      { $ifNull: ['$stats.charm', 10] },
+                      { $ifNull: ['$stats.intellect', 10] },
+                      { $ifNull: ['$stats.joy', 10] },
+                    ],
+                  },
+                  1,
+                ],
+              },
+            },
+          },
+          { $match: { averageScore: {$gt: avg } } },
+          { $count: 'count' },
+        ])
+        .toArray();
+
+      return { rank: (higherCount[0]?.count ?? 0) + 1, score: avg };
+    }
+
+    const userVal = s[category] ?? 10;
+    const higherCount = await col.countDocuments({
+      guildId,
+      [`stats.${category}`]: { $gt: userVal },
+    });
+
+    return { rank: higherCount + 1, score: userVal };
   }
 
   async updateCustomization(guildId, userId, customization) {
@@ -173,6 +277,7 @@ export class ProfileService {
 
     const batch = Array.from(this.#pendingWrites.values());
     this.#pendingWrites.clear();
+    this.#leaderboardCache.clear();
 
     for (const item of batch) {
       await this.getOrCreateProfile(item.guildId, item.userId);
@@ -184,11 +289,11 @@ export class ProfileService {
         update: [
           {
             $set: {
-              'stats.anger': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.anger', 10] }, item.anger] }] }] },
-              'stats.kindness': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.kindness', 10] }, item.kindness] }] }] },
-              'stats.charm': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.charm', 10] }, item.charm] }] }] },
-              'stats.intellect': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.intellect', 10] }, item.intellect] }] }] },
-              'stats.joy': { $max: [0, { $min: [100, { $add: [{ $ifNull: ['$stats.joy', 10] }, item.joy] }] }] },
+              'stats.anger': { $max: [0, { $min: [100, {$add: [{ $ifNull: ['$stats.anger', 10] }, item.anger] }] }] },
+              'stats.kindness': { $max: [0, { $min: [100, {$add: [{ $ifNull: ['$stats.kindness', 10] }, item.kindness] }] }] },
+              'stats.charm': { $max: [0, { $min: [100, {$add: [{ $ifNull: ['$stats.charm', 10] }, item.charm] }] }] },
+              'stats.intellect': { $max: [0, { $min: [100, {$add: [{ $ifNull: ['$stats.intellect', 10] }, item.intellect] }] }] },
+              'stats.joy': { $max: [0, { $min: [100, {$add: [{ $ifNull: ['$stats.joy', 10] }, item.joy] }] }] },
               messagesScored: { $add: [{ $ifNull: ['$messagesScored', 0] }, item.messagesScored] },
               lastFlushBatchId: batchId,
               updatedAt: new Date(),

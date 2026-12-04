@@ -1,4 +1,192 @@
 {
+  "profile": {
+    "title": "🪪 /profile — Operator Dossier, Tier Perks & Leaderboards",
+    "description": "Inspect operator vitals, economy balances, floating-point personality stats, active stat tier perks, generate animated Valorant-style ID cards, or browse Top 10 server leaderboards.",
+    "syntax": "/profile view [user]\n/profile leaderboard [category]",
+    "color": "#ff4f9e",
+    "fields": [
+      {
+        "name": "`view [user]`",
+        "value": "Displays Health, Stamina, Level & XP, K/D ratio, Wallet (`AX$`), Net Worth, 1-decimal stats (`Anger`, `Kindness`, `Charm`, `Intellect`, `Joy`), and active tier perks. Includes colorway selector, **Customize Profile**, and **Generate ID Card** buttons. (Default: Command Caller)"
+      },
+      {
+        "name": "`leaderboard [category]`",
+        "value": "Ranks the Top 10 operators across **Level**, **Net Worth**, **Wallet**, **Kills**, **Deaths**, **Cumulative Stat Average**, or any individual stat, with an interactive category dropdown."
+      },
+      {
+        "name": "Stat Tier Perks (`25 / 50 / 75 / 100` + `#1` Roles)",
+        "value": "• **Charm:** Cafe discounts (`5%–20%`, `+5%` for `#1 Charm`) & stronger potion bonuses.\n• **Kindness:** Amplifies potion effectiveness (`+10%–40%`, `+15%` for `#1 Kind`).\n• **Anger:** Multiplies outgoing weapon damage (`1.15x–1.75x`, `+0.25x` for `#1 Anger`).\n• **Intellect:** Better stock buy discounts & sell bonuses (`3%–15%`, `+5%` for `#1 Intellect`).\n• **Joy:** Multiplies positive stat growth (`1.1x–1.5x`, `+0.2x` for `#1 Joy`)."
+      }
+    ]
+  },
+  "level": {
+    "title": "🎖️ /level — Clearance Progression & Milestone Ranks",
+    "description": "Tracks your progressive XP bar toward Level 100. Chatting awards XP every 20 seconds, and leveling up grants AX$ rewards, 2–3 random stat boosts (+3.0 to +5.0), and replaceable milestone roles.",
+    "syntax": "/level [user]",
+    "color": "#33c6ff",
+    "fields": [
+      {
+        "name": "`user` [OPTIONAL]",
+        "value": "Mention any server member to inspect their level, XP progress bar, and next milestone rank. (Default: Command Caller)"
+      },
+      {
+        "name": "Milestone Roles (Auto-Replaced on Promotion)",
+        "value": "`Lv.1` Baby Axol • `Lv.10` Newbie Axol • `Lv.20` Packet Sniffer • `Lv.30` Script Kiddie • `Lv.40` Recon Scout • `Lv.50` Exploit Crafter • `Lv.60` Root Hunter • `Lv.70` Zero-Day Architect • `Lv.80` Shadow Operator • `Lv.90` Void Cryptographer • `Lv.100` Apex Cyber Sovereign."
+      },
+      {
+        "name": "Level-Up Rewards",
+        "value": "Each level-up announces your promotion in chat, awards `Level × AX$35` to your Wallet & Net Worth, and boosts **2–3 random stats** by `3.0–5.0` points."
+      }
+    ]
+  },
+  "wallet": {
+    "title": "💳 /wallet — AX$ Balance, Net Worth & Transfers",
+    "description": "Check your liquid AX$, stock portfolio valuation, and lifetime Net Worth, or gift AX$ to another member to raise your Kindness stat.",
+    "syntax": "/wallet balance [user]\n/wallet share to:<user> amount:<number>",
+    "color": "#ffd166",
+    "fields": [
+      {
+        "name": "`balance [user]`",
+        "value": "Displays liquid Wallet (`AX$`), live Stock Holdings value, and cumulative lifetime Net Worth. (Default: Command Caller)"
+      },
+      {
+        "name": "`share to:<user> amount:<number>`",
+        "value": "Transfers `AX$10` to `AX$100,000` from your wallet to another member and awards `+0.5` to `+3.0` **Kindness** scaled by transfer size."
+      },
+      {
+        "name": "Passive Login Bonuses",
+        "value": "Dropping any message in chat automatically claims eligible **Daily (`AX$50`)**, **Weekly (`AX$250`)**, and **Monthly (`AX$1,000`)** login rewards."
+      }
+    ]
+  },
+  "stocks": {
+    "title": "📈 /stocks — AXOLOSINT Cyber Stock Exchange",
+    "description": "Trade shares across 15 fictional cybersecurity corporations. Every hour, 7–12 companies fluctuate and Anchor AXO broadcasts market movers in the stock exchange channel.",
+    "syntax": "/stocks",
+    "color": "#38bdf8",
+    "fields": [
+      {
+        "name": "Live Market Board",
+        "value": "Displays all 15 tickers (`NBYT`, `KSEC`, `VSHL`, `ZDAY`, `AEGS`, etc.), current `AX$` prices, hourly percentage changes (`📈` / `📉` / `➖`), and your owned share counts."
+      },
+      {
+        "name": "Buy & Sell Modals (`1–99` Shares)",
+        "value": "Click **Buy Shares** or **Sell Shares** on the board to open a trading modal, enter the company ticker or name, and specify `1` to `99` shares."
+      },
+      {
+        "name": "Intellect Edge",
+        "value": "Higher **Intellect** tiers (and the `#1 Intellect` role) automatically discount your share purchases and increase your share sale payouts."
+      }
+    ]
+  },
+  "market": {
+    "title": "🧪 /market — 6-Hour Rotating Black-Market Shop",
+    "description": "Browse and buy limited-stock Potions, Weapons, and 4-Tier Mystery Boxes. Inventory rotates every 6 hours with 4 items per category.",
+    "syntax": "/market",
+    "color": "#00e5a0",
+    "fields": [
+      {
+        "name": "Potions & Elixirs",
+        "value": "**Chat XP**, **Stats Multiplier**, **Bio-Nano Health**, and **Aegis Defense** potions across `0.2x`, `0.5x`, `1.2x`, `1.5x`, `2.0x`, and `3.0x` tiers."
+      },
+      {
+        "name": "Weapons & Cyber Gear",
+        "value": "• **Mute Hammer:** Mutes a target for 1 minute.\n• **Russian Roulette Revolver:** 50% chance to kill your target; 50% chance to backfire and kill you.\n• **Stat Neutralizer:** Drains `5.0` points (scaled by Anger) from a chosen stat.\n• **EMP XP Jammer:** Blocks a target's Chat XP for 30 minutes.\n• **Wallet Packet Sniffer:** Steals `8%–15%` of a target's wallet.\n• **Revive Token:** Instant resurrection from Ghost status."
+      },
+      {
+        "name": "Mystery Boxes (4 Tiers)",
+        "value": "**Scrapper Crate (Tier I)** through **Sovereign Blackbox (Tier IV)** granting randomized `AX$`, potions, weapons, or Revive Tokens."
+      }
+    ]
+  },
+  "inventory": {
+    "title": "🎒 /inventory — Stored Items, Modifiers & Deployment",
+    "description": "Inspect all your purchased potions, weapons, mystery boxes, and active timed buffs, and deploy or consume items directly via the interactive button.",
+    "syntax": "/inventory",
+    "color": "#ff4f9e",
+    "fields": [
+      {
+        "name": "⚡ Use / Deploy Item Button",
+        "value": "Click **Use / Deploy Item** below your inventory list to open a modal, enter the item key shown in backticks (e.g. `box_tier_1`, `mute_hammer`, `revolver`, `potion_chat_xp_2_0`), and specify a target user ID if deploying a weapon."
+      },
+      {
+        "name": "Cooldown",
+        "value": "Responses are ephemeral for privacy. Cooldown: **3 seconds**."
+      }
+    ]
+  },
+  "revive": {
+    "title": "🕊️ /revive — Ghost Resurrection & Role Restoration",
+    "description": "When killed (via Revolver or 0 HP), all your server roles are vaulted, you receive the grey Ghost role, and you are timed out for 5 minutes. Use a Revive Token to resurrect immediately.",
+    "syntax": "/revive",
+    "color": "#94a3b8",
+    "fields": [
+      {
+        "name": "Death Mechanics",
+        "value": "Upon death, your roles are backed up safely, replaced with the **Ghost** role for **5 minutes**, and AXO DMs you with a one-click **Use Revive Token** button if you own one."
+      },
+      {
+        "name": "Instant Resurrection",
+        "value": "Consumes **1x Revive Token** from your inventory, clears your timeout, removes the Ghost role, restores all vaulted roles, and sets your HP to **50%**."
+      }
+    ]
+  },
+  "referral": {
+    "title": "🔐 /referral — Two-Stage Encrypted Member Invite",
+    "description": "Generates a single-use, 15-minute Referral Support Server invite and mints an AES-256-GCM one-time cipher in DMs to verify new members before issuing a 1-use main server invite.",
+    "syntax": "/referral to_whom:<@mention_or_user_id>",
+    "color": "#33c6ff",
+    "fields": [
+      {
+        "name": "`to_whom` [REQUIRED]",
+        "value": "Mention or 17–20 digit Discord User ID of the applicant you are referring. (Default: None)"
+      },
+      {
+        "name": "Two-Stage DM Handshake",
+        "value": "1. AXO DMs you a 15-minute single-use invite to the Referral Support Server (where visitors are auto-kicked after 10 minutes).\n2. Once they join, click **Send Cipher** to mint a randomized single-use cipher for them to redeem via **Verify Cipher**."
+      }
+    ]
+  },
+  "flashcard": {
+    "title": "📚 /flashcard — Interactive Study, Quiz & Stat Mastery",
+    "description": "Opens a private, DM-based study session where you can browse cybersecurity courses, flip flashcards, track mastered cards, and complete quizzes for large Intellect and Charm boosts.",
+    "syntax": "/flashcard",
+    "color": "#5865f2",
+    "fields": [
+      {
+        "name": "Parameters & Prerequisites",
+        "value": "No arguments required. Ensure your **Direct Messages** are enabled for this server so AXO can open your private study session."
+      },
+      {
+        "name": "Quiz Mastery Rewards & Stamina",
+        "value": "Completing a module quiz awards up to **`+5.0` Intellect** and **`+5.0` Charm** while consuming **25 Stamina**. If your Stamina is below 25, you can still study and take quizzes for a smaller **`+1.0`** boost."
+      },
+      {
+        "name": "Struggle Tracking & Auto-Save",
+        "value": "Missing a card twice in a row flags it for review at the end. Progress saves automatically on module switch, **🛑 Finish**, or after 15 minutes of inactivity."
+      }
+    ]
+  },
+  "cafe": {
+    "title": "☕ /cafe — AXO's Star-View Lounge Order Terminal",
+    "description": "Opens an interactive order terminal in the lounge channel with live counter art, 7 menu categories, a Make Your Own Drink (MYOD) builder, Charm discounts, and taste-profile stat boosts.",
+    "syntax": "/cafe [customer]",
+    "color": "#eb6f92",
+    "fields": [
+      {
+        "name": "`customer` [OPTIONAL]",
+        "value": "Mention any server member to open a counter tray on their behalf. (Default: Command Caller)"
+      },
+      {
+        "name": "Vitals & Taste-Profile Stat Boosts",
+        "value": "Completing any Cafe order restores **`+5%` Health** and **`+5%` Stamina**, plus grants **+1 to +3 integer stat boosts** based on item taste profiles (desserts/sweet → Joy/Charm, spicy/coffee → Intellect/Anger, teas/coolers → Kindness)."
+      },
+      {
+        "name": "Charm Discounts",
+        "value": "Operators with high **Charm** tiers (and `#1 Charm`) automatically receive **5%–25% off** their Cafe orders."
+      }
+    ]
+  },
   "mission": {
     "title": "🎮 /mission — GTA 6 Mission Card Generator",
     "description": "Generates a custom Vice City mission notification card with optional CRT TV tilt, custom portrait uploads, 12 vector icons, custom hex colors, and animated GIF export.",
@@ -7,72 +195,16 @@
     "image": "mission-tutorial.png",
     "fields": [
       {
-        "name": "`title` [REQUIRED]",
-        "value": "Bold uppercase mission header displayed next to the portrait, up to 60 characters. (Default: None)"
+        "name": "`title` & `objective` [REQUIRED]",
+        "value": "`title`: Uppercase mission header (max 60 chars).\n`objective`: Main objective text along the bottom (max 160 chars)."
       },
       {
-        "name": "`objective` [REQUIRED]",
-        "value": "Main mission description text rendered along the bottom of the card, up to 160 characters. (Default: None)"
+        "name": "`bonus`, `icon`, `accent` [OPTIONAL]",
+        "value": "`bonus`: Sub-line below title (max 90 chars).\n`icon`: Vector symbol before bonus line.\n`accent`: Preset color or **`🎨 Custom Hex Code...`** modal."
       },
       {
-        "name": "`bonus` [OPTIONAL]",
-        "value": "Sub-line prefixed with `+ [icon]` right below the title, e.g., *Mom will appreciate this*, up to 90 characters. (Default: None)"
-      },
-      {
-        "name": "`icon` [OPTIONAL]",
-        "value": "Vector symbol shown before the bonus line: Heart, Star, Cash, Skull, Fire, Lightning Bolt, Crown, Cyber Shield, Lock, Crosshair, Warning, Eye, or None. (Default: `Heart (♥)`)"
-      },
-      {
-        "name": "`accent` [OPTIONAL]",
-        "value": "Color of the top bar, portrait border, and icon. Pick a preset or **`🎨 Custom Hex Code...`** to open a popup modal for any 3- or 6-digit hex code. (Default: `Vice Pink`)"
-      },
-      {
-        "name": "`target` [OPTIONAL]",
-        "value": "Mention any server member to display their Discord avatar as the portrait. (Default: Command Caller)"
-      },
-      {
-        "name": "`image` [OPTIONAL]",
-        "value": "Upload a custom PNG/JPG/WebP portrait photo directly; overrides `target` if both are provided. (Default: None)"
-      },
-      {
-        "name": "`tv_effect` [OPTIONAL]",
-        "value": "Applies the angled CRT TV screen tilt, RGB scanlines, sheen, and vignette shader. (Default: `True`)"
-      },
-      {
-        "name": "`as_gif` [OPTIONAL]",
-        "value": "Exports as an animated `.gif` with subtle CRT scanline flicker instead of a `.png` so you can star/favorite it in Discord. (Default: `False`)"
-      }
-    ]
-  },
-  "flashcard": {
-    "title": "📚 /flashcard — Interactive Study & Quiz Menu",
-    "description": "Opens a private, DM-based study session where you can browse cybersecurity courses, flip through flashcards, track your mastered cards, and test yourself with randomized multiple-choice quizzes.",
-    "syntax": "/flashcard",
-    "color": "#5865f2",
-    "fields": [
-      {
-        "name": "Parameters",
-        "value": "None — running `/flashcard` sends an ephemeral confirmation in the server and opens the interactive menu in your Direct Messages."
-      },
-      {
-        "name": "Prerequisites",
-        "value": "Your **Direct Messages** must be enabled for this server so the bot can initiate the private study session."
-      },
-      {
-        "name": "Course & Module Navigation",
-        "value": "Use the dropdown menus to pick a **Course** and then a **Module**. Each module displays your live mastery counter (`X/Y mastered`) and remains replayable anytime."
-      },
-      {
-        "name": "Study Controls",
-        "value": "Use **Prev** / **Next** to cycle cards, **Flip Card** to reveal the answer and optional explanation, and **Mark Mastered** to save your completion progress."
-      },
-      {
-        "name": "Quiz Mode & Struggle Tracking",
-        "value": "Click **Start Quiz** inside any module to take a 5–10 question multiple-choice quiz. Missing the same card **twice in a row** flags it for a targeted review summary at the end."
-      },
-      {
-        "name": "Auto-Save & Session Timeout",
-        "value": "Sessions expire after **15 minutes** of inactivity. Progress is automatically saved whenever you switch modules, click **🛑 Finish**, or let the session time out."
+        "name": "`target`, `image`, `tv_effect`, `as_gif` [OPTIONAL]",
+        "value": "`target` / `image`: Member avatar or uploaded image.\n`tv_effect`: Angled CRT shader (Default: `True`).\n`as_gif`: Animated `.gif` export (Default: `False`)."
       }
     ]
   },
@@ -84,15 +216,11 @@
     "fields": [
       {
         "name": "`target` [REQUIRED]",
-        "value": "Public domain name (e.g., `tryhackme.com`) or public IPv4/IPv6 address, up to 253 characters. URLs are automatically stripped to their hostnames. (Default: None)"
+        "value": "Public domain name (e.g., `tryhackme.com`) or public IPv4/IPv6 address, up to 253 characters. (Default: None)"
       },
       {
-        "name": "What It Collects",
-        "value": "• **Host & Network Intel:** Resolved IP, ASN, ISP/Organization, and physical region.\n• **WHOIS Metadata:** Registrar, creation/expiration dates, registrant org, and authoritative name servers.\n• **DNS Records:** `A`, `AAAA`, `MX`, `NS`, and `TXT` entries."
-      },
-      {
-        "name": "Security & Rate Limits",
-        "value": "Private, loopback, and reserved IP ranges (`127.0.0.0/8`, `10.0.0.0/8`, `192.168.0.0/16`, etc.) are strictly blocked. Cooldown: **8 seconds**."
+        "name": "Collected Intelligence",
+        "value": "Resolved IP, ASN, ISP/Org, geolocation, WHOIS registrar/dates/name servers, and `A`, `AAAA`, `MX`, `NS`, `TXT` DNS records. Cooldown: **8 seconds**."
       }
     ]
   },
@@ -107,12 +235,8 @@
         "value": "Public domain name or IPv4 address (e.g., `hiddendevs.com`), up to 253 characters. (Default: None)"
       },
       {
-        "name": "Concurrent Scans Performed",
-        "value": "• **TCP Port & Banner Scan:** Probes 16 standard service ports (`21, 22, 23, 25, 53, 80, 110, 143, 443, 445, 3306, 3389, 5432, 6379, 8080, 8443`) and grabs initial service banners.\n• **HTTP Security Headers (A–F Grade):** Audits `HSTS`, `CSP`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and `COOP`.\n• **SSL/TLS Certificate Audit:** Checks protocol version, cipher suite, issuer, expiration countdown, and SANs."
-      },
-      {
-        "name": "Security & Rate Limits",
-        "value": "Non-public IP targets are blocked prior to dialing. Cooldown: **10 seconds**."
+        "name": "Audits Performed",
+        "value": "16-port TCP banner scan, HTTP security header grading (`A–F` across `HSTS`, `CSP`, `XFO`, `XCTO`, `RP`, `PP`, `COOP`), and TLS certificate inspection. Cooldown: **10 seconds**."
       }
     ]
   },
@@ -123,60 +247,20 @@
     "color": "#ffb21f",
     "fields": [
       {
-        "name": "`file` [OPTIONAL]",
-        "value": "Upload any file attachment (up to **10 MB**) for static byte inspection. Temporary files are wiped immediately after analysis. (Default: None)"
-      },
-      {
-        "name": "`hex` [OPTIONAL]",
-        "value": "Paste raw hexadecimal bytes directly (e.g., `4d5a9000...`), up to 1,500 characters, when you want to inspect magic headers without uploading a file. (Default: None)"
+        "name": "`file` or `hex` [ONE REQUIRED]",
+        "value": "`file`: Upload any attachment up to **10 MB**.\n`hex`: Paste raw hexadecimal bytes directly (up to 1,500 chars)."
       },
       {
         "name": "Analysis Metrics",
-        "value": "• **Magic Byte Detection & Spoof Alerts:** Identifies true binary headers (`PE/MZ`, `ELF`, `Mach-O`, `PDF`, `ZIP`, `PNG`, `SQLite`, etc.) and warns if the file extension is spoofed.\n• **SHA-256 Digest:** Full cryptographic hash for threat-intel lookups.\n• **Shannon Entropy (`0.00–8.00`):** Scores byte randomness to flag packed, compressed, or encrypted payloads (`>= 7.20`).\n• **String Extraction:** Extracts printable ASCII runs and flags high-risk Windows/Linux APIs, shells, and URLs."
-      },
-      {
-        "name": "Usage Note & Rate Limit",
-        "value": "At least one of `file` or `hex` must be supplied. Cooldown: **8 seconds**."
-      }
-    ]
-  },
-  "cafe": {
-    "title": "☕ /cafe — AXO's Star-View Lounge Order Terminal",
-    "description": "Opens an interactive order terminal in the dedicated lounge channel with live custom counter art, a 7-category menu, a step-by-step Make Your Own Drink (MYOD) builder, live kitchen timers, and Dine-In or Takeaway delivery.",
-    "syntax": "/cafe [customer]",
-    "color": "#eb6f92",
-    "fields": [
-      {
-        "name": "`customer` [OPTIONAL]",
-        "value": "Mention any server member to open a counter tray on their behalf. (Default: Command Caller)"
-      },
-      {
-        "name": "Lounge Channel Routing",
-        "value": "Running `/cafe` from any channel posts the interactive counter terminal directly inside the configured Dine-In lounge channel (`DINE_IN_CHANNEL_ID`) and replies privately with a one-click jump link to your table."
-      },
-      {
-        "name": "7-Category Menu & Ordering",
-        "value": "Browse **Signatures**, **Fancy**, **Coolers**, **Shakes**, **Snacks**, **Desserts**, and **Exclusives** using the pagination arrows (`<` / `>`) or category skip buttons (`<<` / `>>`). Click **Order Item** to open a modal and enter the item number and size (`S`, `M`, or `L`)."
-      },
-      {
-        "name": "✨ Make Your Own Drink (MYOD)",
-        "value": "Launch the guided custom drink wizard to pick temperature (`Hot`/`Cold`), base (`Coffee`/`Shake`), coffee style, espresso shots, flavor syrups, pump count, size, and ice level—automatically pricing and naming your custom creation."
-      },
-      {
-        "name": "Checkout, Kitchen Prep & Delivery",
-        "value": "Click **Confirm Order** to review your itemized receipt, choose **Dine-In** or **Takeaway** (delivered via DM), and add an optional tip (`$0`–`$10`). The kitchen calculates dynamic prep times based on your items and updates the counter art once your order is served."
-      },
-      {
-        "name": "Tray Controls & Cooldown",
-        "value": "Use **Reset Order** to clear your current items or **Cancel Order** to close your session anytime. Cooldown: **5 seconds**."
+        "value": "Magic byte detection & extension spoof alerts, SHA-256 digest, Shannon entropy (`0.00–8.00`), and suspicious string extraction. Cooldown: **8 seconds**."
       }
     ]
   },
   "manage": {
     "title": "🔔 /manage ping role — Self-Service Notification Roles",
     "description": "Lets any server member toggle optional ping roles on or off for themselves. Running the command adds the selected role, and running it again removes it.",
-    "syntax": "/manage ping role role:<selection>",     
-    "color": "#4fdc7b",  
+    "syntax": "/manage ping role role:<selection>",
+    "color": "#4fdc7b",
     "fields": [
       {
         "name": "`role` [REQUIRED]",
@@ -184,35 +268,7 @@
       },
       {
         "name": "Toggle Behavior",
-        "value": "If you do not currently have the selected role, AXO assigns it to you. If you already hold the role, AXO removes it immediately."
-      },
-      {
-        "name": "Access & Cooldown",
-        "value": "Available to **all server members** (no moderator role required). Responses are sent ephemerally. Cooldown: **3 seconds**."
-      }
-    ]
-  },
-  "profile": {
-    "title": "🪪 /profile — Operator Stats & Neon Identity Card",
-    "description": "Displays an operator's server join date, live personality/skill stats (Anger, Kindness, Charm, Intellect, Joy), custom dossier fields, and generates a neon-pink AXOLOSINT ID card.",
-    "syntax": "/profile [user]",
-    "color": "#ff4f9e",
-    "fields": [
-      {
-        "name": "`user` [OPTIONAL]",
-        "value": "Mention any server member to inspect their operator profile and generate their ID card. (Default: Command Caller)"
-      },
-      {
-        "name": "Live Chat Stat Tracking",
-        "value": "AXO passively analyzes server messages through a rate-limited, batched Rust Aho-Corasick engine to adjust **Anger**, **Kindness**, **Charm**, **Intellect**, and **Joy** based on detected phrases."
-      },
-      {
-        "name": "🪪 Generate ID Card",
-        "value": "Click **Generate ID Card** below any profile to render a custom neon-pink `880x520` AXOLOSINT operator badge with live stat bars and mascot art."
-      },
-      {
-        "name": "✏️ Customize Profile",
-        "value": "When viewing your own profile, click **Customize Profile** to open a modal and set your **Likes**, **Dislikes**, **Dream Cybersecurity Role**, **Quote**, and **Best Friend from AXOLOSINT**."
+        "value": "Assigns the role if you do not have it, or removes it immediately if you already hold it. Cooldown: **3 seconds**."
       }
     ]
   }

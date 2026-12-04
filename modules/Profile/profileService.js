@@ -32,6 +32,7 @@ export class ProfileService {
   #processedBatchIds = new Set();
   #leaderboardCache = new Map();
   #flushInterval;
+  #lastTopRoleSync = new Map();
 
   constructor(db, statLogger = null) {
     this.#db = db;
@@ -341,6 +342,7 @@ export class ProfileService {
 
     this.#leaderboardCache.clear();
     this.#statLogger?.record(guildId, userId, effectiveDeltas, source);
+    await this.syncTopStatRoles(guildId);
   }
 
   async getLeaderboard(guildId, category = 'average', limit = 10) {
@@ -476,6 +478,58 @@ export class ProfileService {
     return { rank: higherCount + 1, score: userVal };
   }
 
+  async syncTopStatRoles(guildId, force = false) {
+    if (!this.#client || !guildId) return;
+
+    const now = Date.now();
+    const last = this.#lastTopRoleSync.get(guildId) || 0;
+    if (!force && now - last < 15_000) return;
+    this.#lastTopRoleSync.set(guildId, now);
+
+    const guild = await this.#client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return;
+
+    const botMember = guild.members.me;
+    if (!botMember) return;
+
+    const roleResolvers = {
+      anger: { env: process.env.TOP_ANGER_ROLE_ID, name: '#1 anger' },
+      kindness: { env: process.env.TOP_KIND_ROLE_ID, name: '#1 kind' },
+      charm: { env: process.env.TOP_CHARM_ROLE_ID, name: '#1 charm' },
+      intellect: { env: process.env.TOP_INTELLECT_ROLE_ID, name: '#1 intellect' },
+      joy: { env: process.env.TOP_JOY_ROLE_ID, name: '#1 joy' },
+    };
+
+    const allRoles = guild.roles.cache.size ? guild.roles.cache : await guild.roles.fetch();
+
+    for (const stat of STAT_KEYS) {
+      const cfg = roleResolvers[stat];
+      const role =
+        (cfg.env?.trim() && allRoles.get(cfg.env.trim())) ||
+        allRoles.find((r) => r.name.toLowerCase().trim() === cfg.name);
+
+      if (!role || role.managed || role.position >= botMember.roles.highest.position) {
+        continue;
+      }
+
+      const topList = await this.getLeaderboard(guildId, stat, 1);
+      const winnerId = topList[0]?.userId || null;
+
+      for (const [memberId, member] of role.members) {
+        if (memberId !== winnerId) {
+          await member.roles.remove(role.id, `Lost #1 ${stat.toUpperCase()} spot`).catch(() => {});
+        }
+      }
+
+      if (winnerId) {
+        const winnerMember = await guild.members.fetch(winnerId).catch(() => null);
+        if (winnerMember && !winnerMember.roles.cache.has(role.id)) {
+          await winnerMember.roles.add(role.id, `Claimed #1 ${stat.toUpperCase()} spot`).catch(() => {});
+        }
+      }
+    }
+  }
+
   async updateCustomization(guildId, userId, customization) {
     const existing = await this.getOrCreateProfile(guildId, userId);
     const prev = existing.customization || DEFAULT_CUSTOMIZATION;
@@ -524,7 +578,10 @@ export class ProfileService {
     this.#leaderboardCache.clear();
 
     const ops = [];
+    const touchedGuilds = new Set();
+
     for (const item of batch) {
+      touchedGuilds.add(item.guildId);
       const { profile, perks } = await this.getMemberPerks(item.guildId, item.userId);
       const statsPotionMult = this.getActiveMultiplier(profile, 'stats_xp');
       const joyMult = perks.joyStatMultiplier;
@@ -561,6 +618,10 @@ export class ProfileService {
     await this.#db.collection('profiles').bulkWrite(ops, { ordered: false }).catch((err) => {
       console.error('[ProfileService] Bulk stat write failed:', err);
     });
+
+    for (const guildId of touchedGuilds) {
+      await this.syncTopStatRoles(guildId);
+    }
   }
 
   destroy() {

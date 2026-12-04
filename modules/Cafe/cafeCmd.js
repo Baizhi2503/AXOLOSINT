@@ -243,12 +243,7 @@ export class CafeCommand {
         value: `- Ticket **#${orderId}** • Ordered by <@${session.customer.id}>\n- Paid **$${total.toFixed(2)}**\n\n*Thank you for ordering!!! Have a nice day ^^*`,
       });
 
-      await finalizeDelivery(
-        session.client,
-        session.customer,
-        finalEmbed,
-        session.deliveryType
-      );
+      await finalizeDelivery(session.client, session.customer, finalEmbed, session.deliveryType, interaction.guildId, session.items);
 
       await interaction
         .editReply(

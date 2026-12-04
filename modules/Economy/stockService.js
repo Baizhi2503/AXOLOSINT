@@ -150,7 +150,10 @@ export class StockService {
       return { ok: false, reason: `Unknown company or ticker: \`${companyQuery}\`.` };
     }
 
-    const totalCost = round1(stock.price * qty);
+    const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
+    const discountFactor = 1 - perks.stockEdgePct / 100;
+    const totalCost = round1(stock.price * qty * discountFactor);
+
     const spent = await this.#profileService.spendCurrency(guildId, userId, totalCost);
     if (!spent.ok) {
       return {
@@ -172,6 +175,7 @@ export class StockService {
       stock,
       qty,
       totalCost,
+      edgePct: perks.stockEdgePct,
       newWallet: spent.profile.wallet,
     };
   }
@@ -202,7 +206,9 @@ export class StockService {
       return { ok: false, reason: `You do not own **${qty}** shares of **${stock.ticker}**.` };
     }
 
-    const payout = round1(stock.price * qty);
+    const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
+    const bonusFactor = 1 + perks.stockEdgePct / 100;
+    const payout = round1(stock.price * qty * bonusFactor);
     const afterWallet = await this.#profileService.addCurrency(guildId, userId, payout, true);
 
     return {
@@ -210,6 +216,7 @@ export class StockService {
       stock,
       qty,
       payout,
+      edgePct: perks.stockEdgePct,
       newWallet: afterWallet?.wallet ?? payout,
     };
   }

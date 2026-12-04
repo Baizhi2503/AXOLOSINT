@@ -42,11 +42,43 @@ export const constructMYODName = (s) => {
   return parts.join(' ') || 'Custom Star-Drink';
 };
 
-export const finalizeDelivery = async (client, customer, orderEmbed, type, guildId = null) => {
+function computeTasteProfileStats(items = []) {
+  const deltas = {};
+  const rollInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+  for (const item of items) {
+    const name = (item.name || '').toLowerCase();
+    const cat = (item.category || '').toLowerCase();
+
+    if (/spicy|chili|jalape|arrabbiata|kimchi|supernova|blackhole|espresso|americano|nitro/.test(name)) {
+      const stat = Math.random() < 0.65 ? 'intellect' : 'anger';
+      deltas[stat] = (deltas[stat] || 0) + rollInt(1, 2);
+    } else if (/rose|gold|saffron|galaxy|holographic|orchid|velvet|fancy/.test(name) || cat === 'fancy') {
+      const stat = Math.random() < 0.7 ? 'charm' : 'joy';
+      deltas[stat] = (deltas[stat] || 0) + rollInt(1, 3);
+    } else if (cat === 'desserts' || /cake|cookie|waffle|pancake|shake|frappe|oreo|caramel|vanilla|honey|berry/.test(name)) {
+      const stat = Math.random() < 0.6 ? 'joy' : 'charm';
+      deltas[stat] = (deltas[stat] || 0) + rollInt(1, 2);
+    } else if (/matcha|zen|tea|chamomile|lavender|cucumber|mint|lemonade|cooler/.test(name) || cat === 'coolers') {
+      deltas.kindness = (deltas.kindness || 0) + rollInt(1, 2);
+      deltas.anger = (deltas.anger || 0) - 1;
+    } else {
+      const pool = ['joy', 'kindness', 'intellect', 'charm'];
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      deltas[pick] = (deltas[pick] || 0) + 1;
+    }
+  }
+
+  return deltas;
+}
+
+export const finalizeDelivery = async (client, customer, orderEmbed, type, guildId = null, orderItems = []) => {
   const logId = process.env.CAFE_LOG_CHANNEL_ID;
   const logChannel = logId ? await client.channels.fetch(logId).catch(() => null) : null;
 
   const targetGuildId = guildId || process.env.GUILD_ID;
+  let statSummary = '';
+
   if (targetGuildId && client.profileService) {
     await client.profileService
       .modifyVitals(targetGuildId, customer.id, {
@@ -55,11 +87,31 @@ export const finalizeDelivery = async (client, customer, orderEmbed, type, guild
         reason: 'Cafe Refreshment',
       })
       .catch(() => {});
+
+    const tasteStats = computeTasteProfileStats(orderItems);
+    if (Object.keys(tasteStats).length > 0) {
+      await client.profileService
+        .adjustStats(targetGuildId, customer.id, tasteStats, 'Cafe Taste Profile')
+        .catch(() => {});
+
+      statSummary = Object.entries(tasteStats)
+        .filter(([, v]) => v !== 0)
+        .map(([k, v]) => `${k.toUpperCase()} ${v > 0 ? `+${v}` : v}`)
+        .join(', ');
+    }
+  }
+
+  if (statSummary) {
+    orderEmbed.addFields({
+      name: 'Taste Profile Boost',
+      value: `+5% HP & Stamina • **${statSummary}**`,
+      inline: false,
+    });
   }
 
   if (type === 'Takeaway') {
     await customer
-      .send({ content: `📦 **Your takeaway from AXO's Lounge has arrived!** (+5% HP & Stamina)`, embeds: [orderEmbed] })
+      .send({ content: `📦 **Your takeaway from AXO's Lounge has arrived!**`, embeds: [orderEmbed] })
       .catch(() => {});
   }
 

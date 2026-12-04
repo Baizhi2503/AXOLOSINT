@@ -274,7 +274,7 @@ export class FlashcardCommand {
 
         if (session.quizIndex >= session.quizQuestions.length) {
           session.mode = 'results';
-          await interaction.update(this.#buildResultsView(session));
+          await interaction.update(await this.#buildResultsView(session, interaction.client));
         } else {
           await interaction.update(this.#buildQuizView(session));
         }
@@ -540,11 +540,43 @@ export class FlashcardCommand {
     return { embeds: [embed], components: [row] };
   }
 
-  #buildResultsView(session) {
+  async #buildResultsView(session, client = null) {
     const flagged = [...session.flaggedStruggleCards.values()];
+    const guildId = process.env.GUILD_ID;
+    let rewardBanner = '';
+
+    if (client?.profileService && guildId) {
+      const profile = await client.profileService.getOrCreateProfile(guildId, session.userId);
+      const hasStamina = profile.stamina >= 25;
+
+      const intellectGain = hasStamina
+        ? Math.round((3.5 + Math.random() * 1.5) * 10) / 10
+        : 1.0;
+      const charmGain = hasStamina
+        ? Math.round((3.0 + Math.random() * 2.0) * 10) / 10
+        : 1.0;
+
+      if (hasStamina) {
+        await client.profileService.modifyVitals(guildId, session.userId, {
+          staminaDelta: -25,
+          reason: 'Flashcard Study Session',
+        });
+      }
+
+      await client.profileService.adjustStats(
+        guildId,
+        session.userId,
+        { intellect: intellectGain, charm: charmGain },
+        `Flashcard Quiz (${session.activeModule.title})`
+      );
+
+      rewardBanner = hasStamina
+        ? `\n\n🧠 **Study Mastery Bonus:** \`+${intellectGain.toFixed(1)} INTELLECT\`, \`+${charmGain.toFixed(1)} CHARM\` (\`-25 Stamina\`)`
+        : `\n\n⚡ **Low Stamina Study Bonus:** \`+${intellectGain.toFixed(1)} INTELLECT\`, \`+${charmGain.toFixed(1)} CHARM\` *(Replenish stamina at /cafe for full +5.0 boosts!)*`;
+    }
 
     const description =
-      flagged.length === 0
+      (flagged.length === 0
         ? `🎉 You cleared every card in **${session.activeModule.title}** without getting stuck twice in a row!`
         : `Here are the flashcards you missed **twice in a row**—worth a quick review:\n\n` +
           flagged
@@ -554,7 +586,7 @@ export class FlashcardCommand {
                   c.explanation ? `\n> 💡 *${c.explanation}*` : ''
                 }`
             )
-            .join('\n\n');
+            .join('\n\n')) + rewardBanner;
 
     const embed = new EmbedBuilder()
       .setColor(flagged.length === 0 ? '#00e5a0' : '#ffbe0b')

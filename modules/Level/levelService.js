@@ -8,13 +8,14 @@ export class LevelService {
   #db;
   #profileService;
   #xpCooldowns = new Map();
+  #syncedRolesOnce = new Set();
 
   constructor(db, profileService) {
     this.#db = db;
     this.#profileService = profileService;
   }
 
-  async #syncMilestoneRoles(guild, userId, level) {
+  async syncMilestoneRoles(guild, userId, level) {
     const member = await guild.members.fetch(userId).catch(() => null);
     if (!member) return null;
 
@@ -23,14 +24,12 @@ export class LevelService {
     const targetRoleId = process.env[currentMilestone.envKey]?.trim();
 
     const allMilestoneRoleIds = LEVEL_MILESTONES.map((m) => process.env[m.envKey]?.trim()).filter(Boolean);
+    const rolesToRemove = allMilestoneRoleIds.filter(
+      (rId) => rId !== targetRoleId && member.roles.cache.has(rId)
+    );
 
-    for (const rId of allMilestoneRoleIds) {
-      if (rId !== targetRoleId && member.roles.cache.has(rId)) {
-        const r = guild.roles.cache.get(rId);
-        if (r && r.position < botMember.roles.highest.position) {
-          await member.roles.remove(rId, 'Level milestone progression').catch(() => {});
-        }
-      }
+    if (rolesToRemove.length > 0) {
+      await member.roles.remove(rolesToRemove, `Replaced lower level role with ${currentMilestone.title}`).catch(() => {});
     }
 
     if (targetRoleId && !member.roles.cache.has(targetRoleId)) {
@@ -51,13 +50,19 @@ export class LevelService {
     if (!content || content.length < 2) return;
 
     const key = `${message.guildId}:${message.author.id}`;
+    const profile = await this.#profileService.getOrCreateProfile(message.guildId, message.author.id);
+
+    if (!this.#syncedRolesOnce.has(key)) {
+      this.#syncedRolesOnce.add(key);
+      await this.syncMilestoneRoles(message.guild, message.author.id, profile.level);
+    }
+
     const now = Date.now();
     const last = this.#xpCooldowns.get(key) || 0;
     if (now - last < CHAT_XP_COOLDOWN_MS) return;
 
     this.#xpCooldowns.set(key, now);
 
-    const profile = await this.#profileService.getOrCreateProfile(message.guildId, message.author.id);
     if (profile.level >= MAX_LEVEL) return;
 
     const xpMult = this.#profileService.getActiveMultiplier(profile, 'chat_xp');
@@ -92,7 +97,7 @@ export class LevelService {
     const coinReward = currentLevel * 35;
     await this.#profileService.addCurrency(message.guildId, message.author.id, coinReward, true);
     const statBoosts = await this.#profileService.grantRandomLevelStats(message.guildId, message.author.id);
-    const milestone = await this.#syncMilestoneRoles(message.guild, message.author.id, currentLevel);
+    const milestone = await this.syncMilestoneRoles(message.guild, message.author.id, currentLevel);
 
     const rankTitle = milestone?.title || 'Operator';
     const statLines = Object.entries(statBoosts)

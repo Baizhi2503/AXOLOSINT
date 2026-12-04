@@ -1,0 +1,114 @@
+import { BaseEmbed } from '../../core/embed.js';
+import { EMOJIS, formatAX } from '../../core/emojis.js';
+import { LEVEL_MILESTONES, MAX_LEVEL, getMilestoneForLevel, xpRequiredForLevel } from './levelConfig.js';
+
+const CHAT_XP_COOLDOWN_MS = 20_000;
+
+export class LevelService {
+  #db;
+  #profileService;
+  #xpCooldowns = new Map();
+
+  constructor(db, profileService) {
+    this.#db = db;
+    this.#profileService = profileService;
+  }
+
+  async #syncMilestoneRoles(guild, userId, level) {
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member) return null;
+
+    const botMember = guild.members.me;
+    const currentMilestone = getMilestoneForLevel(level);
+    const targetRoleId = process.env[currentMilestone.envKey]?.trim();
+
+    const allMilestoneRoleIds = LEVEL_MILESTONES.map((m) => process.env[m.envKey]?.trim()).filter(Boolean);
+
+    for (const rId of allMilestoneRoleIds) {
+      if (rId !== targetRoleId && member.roles.cache.has(rId)) {
+        const r = guild.roles.cache.get(rId);
+        if (r && r.position < botMember.roles.highest.position) {
+          await member.roles.remove(rId, 'Level milestone progression').catch(() => {});
+        }
+      }
+    }
+
+    if (targetRoleId && !member.roles.cache.has(targetRoleId)) {
+      const targetRole =
+        guild.roles.cache.get(targetRoleId) ||
+        (await guild.roles.fetch(targetRoleId).catch(() => null));
+      if (targetRole && targetRole.position < botMember.roles.highest.position) {
+        await member.roles.add(targetRoleId, `Reached Level ${level} (${currentMilestone.title})`).catch(() => {});
+      }
+    }
+
+    return currentMilestone;
+  }
+
+  async handleMessageXp(message) {
+    if (!message.guildId || message.author.bot) return;
+    const content = message.content?.trim();
+    if (!content || content.length < 2) return;
+
+    const key = `${message.guildId}:${message.author.id}`;
+    const now = Date.now();
+    const last = this.#xpCooldowns.get(key) || 0;
+    if (now - last < CHAT_XP_COOLDOWN_MS) return;
+
+    this.#xpCooldowns.set(key, now);
+
+    const profile = await this.#profileService.getOrCreateProfile(message.guildId, message.author.id);
+    if (profile.level >= MAX_LEVEL) return;
+
+    const xpMult = this.#profileService.getActiveMultiplier(profile, 'chat_xp');
+    if (xpMult <= 0) return;
+
+    const baseXp = Math.floor(Math.random() * 11) + 15; // 15..25 base XP
+    const gainedXp = Math.max(1, Math.round(baseXp * xpMult));
+
+    let currentXp = profile.xp + gainedXp;
+    let currentLevel = profile.level;
+    let leveledUp = false;
+
+    while (currentLevel < MAX_LEVEL && currentXp >= xpRequiredForLevel(currentLevel)) {
+      currentXp -= xpRequiredForLevel(currentLevel);
+      currentLevel += 1;
+      leveledUp = true;
+    }
+
+    await this.#db.collection('profiles').updateOne(
+      { guildId: message.guildId, userId: message.author.id },
+      {
+        $set: {
+          xp: currentXp,
+          level: currentLevel,
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    if (!leveledUp) return;
+
+    const coinReward = currentLevel * 35;
+    await this.#profileService.addCurrency(message.guildId, message.author.id, coinReward, true);
+    const statBoosts = await this.#profileService.grantRandomLevelStats(message.guildId, message.author.id);
+    const milestone = await this.#syncMilestoneRoles(message.guild, message.author.id, currentLevel);
+
+    const statLines = Object.entries(statBoosts)
+      .map(([stat, val]) => `• **${stat.toUpperCase()}** \`+${val.toFixed(1)}\``)
+      .join('\n');
+
+    const lvlEmbed = new BaseEmbed({
+      title: `${EMOJIS.level} LEVEL UP • Operator ${message.member?.displayName || message.author.username}`,
+      description: [
+        `Congratulations <@${message.author.id}>! You advanced to **Level ${currentLevel}** (**${milestone?.title || 'Operator'}**).`,
+        `**Currency Reward:** ${formatAX(coinReward)}`,
+        `**Random Stat Growth:**\n${statLines}`,
+      ].join('\n\n'),
+      color: 0x00e5a0,
+      footer: `Next Level: ${xpRequiredForLevel(currentLevel).toLocaleString()} XP required`,
+    }).build();
+
+    await message.channel.send(lvlEmbed).catch(() => {});
+  }
+}

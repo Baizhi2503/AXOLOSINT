@@ -235,21 +235,21 @@ export class InventoryCommand {
 
     const itemInput = new TextInputBuilder()
       .setCustomId('item_key')
-      .setLabel('Item Key (shown in backticks in your inventory)')
+      .setLabel('Item Key (from backticks in inventory)')
       .setStyle(TextInputStyle.Short)
-      .setPlaceholder('e.g. box_tier_1, mute_hammer, revolver, potion_chat_xp_2_0')
+      .setPlaceholder('e.g. box_tier_1, mute_hammer, revolver')
       .setRequired(true);
 
     const targetInput = new TextInputBuilder()
       .setCustomId('target_user')
-      .setLabel('Target User ID (only needed for weapons)')
+      .setLabel('Target User ID (weapons only)')
       .setStyle(TextInputStyle.Short)
       .setPlaceholder('Leave blank for potions & mystery boxes')
       .setRequired(false);
 
     const statInput = new TextInputBuilder()
       .setCustomId('target_stat')
-      .setLabel('Stat Name (only for Stat Neutralizer)')
+      .setLabel('Stat Name (Stat Neutralizer only)')
       .setStyle(TextInputStyle.Short)
       .setPlaceholder('anger, kindness, charm, intellect, or joy')
       .setRequired(false);

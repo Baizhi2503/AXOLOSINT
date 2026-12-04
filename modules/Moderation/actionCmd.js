@@ -1,4 +1,4 @@
-import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { BaseEmbed } from '../../core/embed.js';
 import { parseDuration } from './durationParser.js';
 
@@ -10,6 +10,12 @@ const ACTION_META = {
   ban: { label: 'Member Banned', color: 0xe74c3c },
   unban: { label: 'User Unbanned', color: 0x33c6ff },
 };
+
+const BLINDABLE_CHANNEL_TYPES = new Set([
+  ChannelType.GuildText,
+  ChannelType.GuildAnnouncement,
+  ChannelType.GuildForum,
+]);
 
 export class ActionCommand {
   #db;
@@ -122,6 +128,34 @@ export class ActionCommand {
     return true;
   }
 
+  async #enforceBlindChannelOverwrites(guild, blindRoleId) {
+    const botMember = guild.members.me;
+    if (!botMember) return;
+
+    const channels = guild.channels.cache.size
+      ? guild.channels.cache
+      : await guild.channels.fetch().catch(() => null);
+    if (!channels) return;
+
+    for (const channel of channels.values()) {
+      if (!channel || !BLINDABLE_CHANNEL_TYPES.has(channel.type)) continue;
+
+      const perms = channel.permissionsFor(botMember);
+      if (!perms?.has(PermissionFlagsBits.ManageRoles)) continue;
+
+      const existing = channel.permissionOverwrites.cache.get(blindRoleId);
+      if (existing?.deny.has(PermissionFlagsBits.ReadMessageHistory)) continue;
+
+      await channel.permissionOverwrites
+        .edit(
+          blindRoleId,
+          { ReadMessageHistory: false },
+          { reason: '[AXO Black Market] Enforce Neural Flashbang ReadMessageHistory deny' }
+        )
+        .catch(() => {});
+    }
+  }
+
   async applySystemBlind(client, guildId, userId, durationMs, reason) {
     const blindRoleId = process.env.BLIND_ROLE_ID?.trim();
     if (!blindRoleId) return false;
@@ -140,6 +174,7 @@ export class ActionCommand {
     if (!blindRole || blindRole.position >= botMember.roles.highest.position) return false;
     if (member.roles.highest.position >= botMember.roles.highest.position) return false;
 
+    await this.#enforceBlindChannelOverwrites(guild, blindRoleId);
     await member.roles.add(blindRoleId, `[AXO Black Market] ${reason}`);
 
     const expiresAt = new Date(Date.now() + durationMs);

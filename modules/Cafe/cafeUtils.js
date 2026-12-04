@@ -42,13 +42,24 @@ export const constructMYODName = (s) => {
   return parts.join(' ') || 'Custom Star-Drink';
 };
 
-export const finalizeDelivery = async (client, customer, orderEmbed, type) => {
+export const finalizeDelivery = async (client, customer, orderEmbed, type, guildId = null) => {
   const logId = process.env.CAFE_LOG_CHANNEL_ID;
   const logChannel = logId ? await client.channels.fetch(logId).catch(() => null) : null;
 
+  const targetGuildId = guildId || process.env.GUILD_ID;
+  if (targetGuildId && client.profileService) {
+    await client.profileService
+      .modifyVitals(targetGuildId, customer.id, {
+        healthDelta: 5,
+        staminaDelta: 5,
+        reason: 'Cafe Refreshment',
+      })
+      .catch(() => {});
+  }
+
   if (type === 'Takeaway') {
     await customer
-      .send({ content: `📦 **Your takeaway from AXO's Lounge has arrived!**`, embeds: [orderEmbed] })
+      .send({ content: `📦 **Your takeaway from AXO's Lounge has arrived!** (+5% HP & Stamina)`, embeds: [orderEmbed] })
       .catch(() => {});
   }
 

@@ -6,6 +6,7 @@ import { StockService } from './stockService.js';
 import { StocksCommand } from './stocksCmd.js';
 import { MarketService } from './marketService.js';
 import { MarketCommand, InventoryCommand } from './marketCmd.js';
+import { WalletCommand } from './walletCmd.js';
 
 export default class EconomyModule extends BaseModule {
   #loginBonusService;
@@ -21,7 +22,8 @@ export default class EconomyModule extends BaseModule {
     this.commands.push(
       new StocksCommand(this.#stockService, profileService),
       new MarketCommand(marketService, profileService),
-      new InventoryCommand(marketService, profileService)
+      new InventoryCommand(marketService, profileService),
+      new WalletCommand(profileService, this.#stockService)
     );
   }
 

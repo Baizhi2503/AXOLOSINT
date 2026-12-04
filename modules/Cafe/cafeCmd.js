@@ -22,6 +22,8 @@ import {
 import * as menuLogic from './menuLogic.js';
 import { calculatePrepTime, constructMYODName, finalizeDelivery } from './cafeUtils.js';
 import { renderCounterBanner } from './counterArt.js';
+import { formatAX, formatAXPlain } from '../../core/emojis.js';
+import { round1 } from '../Profile/profileService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const myodData = JSON.parse(fs.readFileSync(path.join(__dirname, 'myod_data.json'), 'utf-8'));
@@ -30,8 +32,8 @@ const MAX_ACTIVE_ORDERS_PER_USER = 3;
 const ORDER_IDLE_TTL_MS = 15 * 60 * 1000;
 
 export class CafeCommand {
-  #activeOrders = new Map(); // orderId -> session
-  #kitchenQueue = []; // FIFO array of orderIds currently cooking
+  #activeOrders = new Map();
+  #kitchenQueue = [];
   #ticketCounter = 100;
 
   constructor() {
@@ -85,6 +87,32 @@ export class CafeCommand {
     };
   }
 
+  async #calculateBill(client, guildId, userId, items, tip = 0) {
+    const subtotal = round1(items.reduce((sum, item) => sum + Number(item.price || 0), 0));
+    const cleanTip = round1(Number(tip || 0));
+
+    let discountPct = 0;
+    let wallet = 0;
+
+    if (client?.profileService && guildId) {
+      const { profile, perks } = await client.profileService.getMemberPerks(guildId, userId);
+      discountPct = perks?.cafeDiscountPct || 0;
+      wallet = profile.wallet;
+    }
+
+    const discountAmount = round1(subtotal * (discountPct / 100));
+    const finalTotal = Math.max(0.5, round1(subtotal - discountAmount + cleanTip));
+
+    return {
+      subtotal,
+      discountPct,
+      discountAmount,
+      tip: cleanTip,
+      finalTotal,
+      wallet,
+    };
+  }
+
   async execute(interaction) {
     const customer = interaction.options.getUser('customer') || interaction.user;
 
@@ -109,6 +137,7 @@ export class CafeCommand {
     const orderId = this.#generateOrderId();
     const session = {
       orderId,
+      guildId: interaction.guildId,
       customer,
       displayName,
       items: [],
@@ -119,6 +148,8 @@ export class CafeCommand {
       myodStep: 0,
       myodDirection: 1,
       tip: 0,
+      paidAmount: 0,
+      discountPct: 0,
       deliveryType: null,
       idleTimer: null,
       terminalMsg: null,
@@ -214,7 +245,44 @@ export class CafeCommand {
   }
 
   async #enqueueAndCook(interaction, session) {
-    const { orderId } = session;
+    const { orderId, guildId } = session;
+    const bill = await this.#calculateBill(
+      session.client,
+      guildId,
+      session.customer.id,
+      session.items,
+      session.tip
+    );
+
+    if (session.client?.profileService && guildId) {
+      const spent = await session.client.profileService.spendCurrency(
+        guildId,
+        session.customer.id,
+        bill.finalTotal
+      );
+
+      if (!spent.ok) {
+        session.status = 'ordering';
+        await interaction.editReply(
+          this.#withCounter(
+            {
+              embeds: [createOrderEmbed(session.customer, session.items, 0, orderId)],
+              components: getOrderButtons(orderId),
+            },
+            `Ticket #${orderId} • Insufficient AX$!`,
+            `Need ${formatAXPlain(bill.finalTotal)} (Have ${formatAXPlain(spent.profile?.wallet ?? 0)})`
+          )
+        );
+        await interaction.followUp({
+          content: `❌ Insufficient funds! Your total (including tip${bill.discountPct > 0 ? ` and ${bill.discountPct}% Charm discount` : ''}) is **${formatAXPlain(bill.finalTotal)}**, but your wallet only has **${formatAXPlain(spent.profile?.wallet ?? 0)}**.`,
+          flags: MessageFlags.Ephemeral,
+        });
+        return;
+      }
+    }
+
+    session.paidAmount = bill.finalTotal;
+    session.discountPct = bill.discountPct;
     session.status = 'cooking';
     if (session.idleTimer) clearTimeout(session.idleTimer);
 
@@ -223,27 +291,35 @@ export class CafeCommand {
 
     const { minTime, maxTime } = calculatePrepTime(session.items);
     const prepSeconds = Math.floor(Math.random() * (maxTime - minTime + 1) + minTime);
-    // Add a small stagger per order ahead in the kitchen queue
     const totalWaitMs = (prepSeconds + (queuePosition - 1) * 4) * 1000;
 
     await interaction.editReply(
       this.#withCounter(
         { embeds: [getCookingEmbed(orderId, queuePosition, minTime, maxTime)], components: [] },
         `Ticket #${orderId} • Queue #${queuePosition}`,
-        'Sent to the kitchen, brewing fresh~'
+        `Charged ${formatAXPlain(bill.finalTotal)} • Brewing fresh~`
       )
     );
 
     setTimeout(async () => {
       if (!this.#activeOrders.has(orderId)) return;
 
-      const total = session.items.reduce((sum, item) => sum + item.price, 0) + session.tip;
+      const discountNote =
+        session.discountPct > 0 ? ` *(includes \`-${session.discountPct}%\` Charm discount)*` : '';
+
       const finalEmbed = createOrderEmbed(session.customer, session.items, session.tip, orderId).addFields({
         name: 'Receipt Information',
-        value: `- Ticket **#${orderId}** • Ordered by <@${session.customer.id}>\n- Paid **$${total.toFixed(2)}**\n\n*Thank you for ordering!!! Have a nice day ^^*`,
+        value: `- Ticket **#${orderId}** • Ordered by <@${session.customer.id}>\n- Paid **${formatAXPlain(session.paidAmount)}**${discountNote}\n\n*Thank you for ordering!!! Have a nice day ^^*`,
       });
 
-      await finalizeDelivery(session.client, session.customer, finalEmbed, session.deliveryType, interaction.guildId, session.items);
+      await finalizeDelivery(
+        session.client,
+        session.customer,
+        finalEmbed,
+        session.deliveryType,
+        guildId,
+        session.items
+      );
 
       await interaction
         .editReply(
@@ -435,14 +511,31 @@ export class CafeCommand {
       }
 
       if (action === 'checkout') {
+        const bill = await this.#calculateBill(
+          session.client,
+          session.guildId,
+          session.customer.id,
+          session.items,
+          0
+        );
+
+        const discountLine =
+          bill.discountPct > 0
+            ? `\n**Charm Discount (\`${bill.discountPct}%\`):** -${formatAXPlain(bill.discountAmount)}`
+            : '';
+
         session.status = 'receipt';
         const embed = createOrderEmbed(session.customer, session.items, 0, orderId).setDescription(
-          '**Are you ready to confirm this order receipt?**'
+          [
+            '**Are you ready to confirm this order receipt?**',
+            `**Your Wallet:** ${formatAX(bill.wallet)}${discountLine}`,
+            `**Amount Due (before tip):** **${formatAXPlain(bill.finalTotal)}**`,
+          ].join('\n')
         );
         return interaction.editReply(
           this.#withCounter(
             { embeds: [embed], components: getYesNoButtons(orderId, 'receipt') },
-            `Ticket #${orderId} • Double-checking!`,
+            `Ticket #${orderId} • Total: ${formatAXPlain(bill.finalTotal)}`,
             'Does everything look right to you?'
           )
         );
@@ -525,7 +618,7 @@ export class CafeCommand {
       session.status = 'tip';
       const embed = new EmbedBuilder()
         .setTitle(`Ticket #${orderId} • Tip`)
-        .setDescription('Would you like to leave a tip for AXO?')
+        .setDescription('Would you like to leave a tip for AXO? (Deducted in `AX$` from your wallet)')
         .setColor('#5865f2');
       return interaction.editReply(
         this.#withCounter(

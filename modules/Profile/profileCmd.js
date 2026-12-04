@@ -12,6 +12,7 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { BaseEmbed } from '../../core/embed.js';
+import { EMOJIS, formatAX } from '../../core/emojis.js';
 import { CARD_THEMES, IdCardRenderer } from './idCardRenderer.js';
 
 export class ProfileCommand {
@@ -24,7 +25,7 @@ export class ProfileCommand {
 
     this.data = new SlashCommandBuilder()
       .setName('profile')
-      .setDescription('View an operator profile, stats, and AXOLOSINT ID card')
+      .setDescription('View an operator profile, vitals, economy, stats, and AXOLOSINT ID card')
       .addUserOption((opt) =>
         opt.setName('user').setDescription('Member whose profile you want to inspect (defaults to you)')
       );
@@ -38,10 +39,12 @@ export class ProfileCommand {
       .slice(0, 16);
   }
 
-  #formatBar(value) {
-    const clamped = Math.max(0, Math.min(100, Number(value) || 0));
+  #formatBar(value, showDecimal = true) {
+    const num = Number(value) || 0;
+    const clamped = Math.max(0, Math.min(100, num));
     const filled = Math.round(clamped / 10);
-    return `${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} \`${value}\``;
+    const label = showDecimal ? clamped.toFixed(1) : `${Math.round(clamped)}%`;
+    return `${'▰'.repeat(filled)}${'▱'.repeat(10 - filled)} \`${label}\``;
   }
 
   #canGenerateCard(member, targetUserId, viewerUserId) {
@@ -124,19 +127,29 @@ export class ProfileCommand {
       title: `🪪 Operator Profile • ${member?.displayName || targetUser.username}`,
       description: `> *"${cleanQuote}"*`,
       color: 0xff4f9e,
-      footer: 'AXOLOSINT • Operator Profile System',
+      footer: `AXOLOSINT • Level ${profile.level} (${profile.xp.toLocaleString()} XP)`,
     })
       .addField('Joined Server', joinedDisplay, true)
       .addField('Dream Role', `\`${customization.dreamRole}\``, true)
       .addField('Best Friend', `${customization.bestFriend}`, true)
       .addField(
+        'Vitals & Economy',
+        [
+          `${EMOJIS.health} **Health:** ${this.#formatBar(profile.health, false)}`,
+          `${EMOJIS.stamina} **Stamina:** ${this.#formatBar(profile.stamina, false)}`,
+          `${EMOJIS.level} **Level:** \`Lv.${profile.level}\` (${EMOJIS.xp} \`${profile.xp.toLocaleString()} XP\`)`,
+          `💳 **Wallet:** ${formatAX(profile.wallet)}  •  ${EMOJIS.netWorth} **Net Worth:** ${formatAX(profile.netWorth)}`,
+        ].join('\n'),
+        false
+      )
+      .addField(
         'Operator Stats',
         [
-          `🔥 **Anger:** ${this.#formatBar(stats.anger)}`,
-          `💖 **Kindness:** ${this.#formatBar(stats.kindness)}`,
-          `✨ **Charm:** ${this.#formatBar(stats.charm)}`,
-          `🧠 **Intellect:** ${this.#formatBar(stats.intellect)}`,
-          `☀️ **Joy:** ${this.#formatBar(stats.joy)}`,
+          `🔥 **Anger:** ${this.#formatBar(stats.anger, true)}`,
+          `💖 **Kindness:** ${this.#formatBar(stats.kindness, true)}`,
+          `✨ **Charm:** ${this.#formatBar(stats.charm, true)}`,
+          `🧠 **Intellect:** ${this.#formatBar(stats.intellect, true)}`,
+          `☀️ **Joy:** ${this.#formatBar(stats.joy, true)}`,
         ].join('\n'),
         false
       )
@@ -203,6 +216,8 @@ export class ProfileCommand {
         agentNumber: profile.agentNumber,
         avatarUrl: targetUser.displayAvatarURL({ extension: 'png', size: 512 }),
         joinedDate,
+        netWorth: profile.netWorth,
+        level: profile.level,
         stats: profile.stats,
         customization: profile.customization,
       };

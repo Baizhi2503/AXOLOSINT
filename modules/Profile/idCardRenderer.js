@@ -76,7 +76,7 @@ export class IdCardRenderer extends BaseRenderer {
     super(540, 900);
   }
 
-  async render({ username, userId, agentNumber, avatarUrl, joinedDate, stats, customization }) {
+  async render({ username, userId, agentNumber, avatarUrl, joinedDate, netWorth = 100, level = 1, stats, customization }) {
     const t = CARD_THEMES[customization?.theme] || CARD_THEMES.protocol_pink;
     const cleanName = (username || 'OPERATOR').toUpperCase().trim() || 'OPERATOR';
     const roleTag = (customization?.dreamRole || 'OPERATOR').toUpperCase().slice(0, 18);
@@ -335,7 +335,7 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillStyle = frameIdx % 2 === 0 ? t.primary : t.secondary;
     ctx.fillRect(pX + pSize - 18, dialY - 4, 18, 8);
 
-    // 9. Operator Identity Header (with brackets preserved) & Quote Strip
+    // 9. Operator Identity Header & Net Worth / Quote Strip
     const midY = dialY + 46;
     ctx.fillStyle = t.ink;
     ctx.font = `600 28px ${IdCardRenderer.#DISPLAY_FONT}`;
@@ -348,10 +348,13 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillStyle = t.bgBottom;
     ctx.fillText(roleTag, 44, midY + 23);
 
-    ctx.fillStyle = t.muted;
-    ctx.font = `600 11px ${IdCardRenderer.#BODY_FONT}`;
+    const nwFormatted = Number(netWorth || 100).toLocaleString('en-US', {
+      maximumFractionDigits: 1,
+    });
+    ctx.fillStyle = t.highlight;
+    ctx.font = `700 11px ${IdCardRenderer.#BODY_FONT}`;
     ctx.fillText(
-      `JOINED ${joinedDate}  •  ALLY: ${(customization?.bestFriend || 'AXO').toUpperCase().slice(0, 16)}`,
+      `LV.${level}  •  NET WORTH: AX$${nwFormatted}  •  JOINED ${joinedDate}`,
       34 + roleW + 12,
       midY + 23
     );
@@ -386,7 +389,7 @@ export class IdCardRenderer extends BaseRenderer {
 
       ctx.textAlign = 'right';
       ctx.fillStyle = t.secondary;
-      ctx.fillText(String(val).padStart(2, '0'), 258, sy);
+      ctx.fillText(val.toFixed(1), 258, sy);
       ctx.textAlign = 'left';
 
       const segW = 18;

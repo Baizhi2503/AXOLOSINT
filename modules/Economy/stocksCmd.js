@@ -105,9 +105,9 @@ export class StocksCommand {
 
     const companyInput = new TextInputBuilder()
       .setCustomId('company_name')
-      .setLabel('Company Name or Ticker (e.g. NBYT or NullByte)')
+      .setLabel('Company Name or Ticker (e.g. NBYT)')
       .setStyle(TextInputStyle.Short)
-      .setPlaceholder('NBYT')
+      .setPlaceholder('NBYT or NullByte')
       .setMinLength(2)
       .setMaxLength(40)
       .setRequired(true);

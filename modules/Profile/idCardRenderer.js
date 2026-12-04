@@ -76,7 +76,17 @@ export class IdCardRenderer extends BaseRenderer {
     super(540, 900);
   }
 
-  async render({ username, userId, agentNumber, avatarUrl, joinedDate, netWorth = 100, level = 1, stats, customization }) {
+  async render({
+    username,
+    userId,
+    agentNumber,
+    avatarUrl,
+    joinedDate,
+    netWorth = 100,
+    level = 1,
+    stats,
+    customization,
+  }) {
     const t = CARD_THEMES[customization?.theme] || CARD_THEMES.protocol_pink;
     const cleanName = (username || 'OPERATOR').toUpperCase().trim() || 'OPERATOR';
     const roleTag = (customization?.dreamRole || 'OPERATOR').toUpperCase().slice(0, 18);
@@ -101,6 +111,8 @@ export class IdCardRenderer extends BaseRenderer {
       userId,
       avatarImg,
       joinedDate,
+      netWorth,
+      level,
       stats,
       customization,
     };
@@ -116,20 +128,31 @@ export class IdCardRenderer extends BaseRenderer {
   }
 
   #paintFrame(
-    { t, cleanName, roleTag, shortSerial, agentNum, userId, avatarImg, joinedDate, stats, customization },
+    {
+      t,
+      cleanName,
+      roleTag,
+      shortSerial,
+      agentNum,
+      userId,
+      avatarImg,
+      joinedDate,
+      netWorth,
+      level,
+      stats,
+      customization,
+    },
     frameIdx = 0
   ) {
     const { ctx, width: W, height: H } = this;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-    // 1. Base Gradient Canvas
     const bgGrad = ctx.createLinearGradient(0, 0, W, H);
     bgGrad.addColorStop(0, t.bgTop);
     bgGrad.addColorStop(1, t.bgBottom);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Diagonal Tactical Color-Block Slashes
     ctx.save();
     ctx.fillStyle = t.primary;
     ctx.globalAlpha = 0.16;
@@ -152,7 +175,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fill();
     ctx.restore();
 
-    // 3. Tactical Dot Matrix
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     for (let x = 28; x < W - 20; x += 26) {
       for (let y = 44; y < H - 24; y += 26) {
@@ -160,7 +182,6 @@ export class IdCardRenderer extends BaseRenderer {
       }
     }
 
-    // 4. Outer Tactical Border & Top Lanyard Slot Notch
     ctx.strokeStyle = t.primary;
     ctx.lineWidth = 2.5;
     ctx.strokeRect(14, 24, W - 28, H - 38);
@@ -176,7 +197,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillStyle = t.primary;
     ctx.fillRect(W / 2 - 4, 19, 46, 8);
 
-    // 5. Giant Vertical Outline Watermark ("AXOLOSINT") down left edge
     ctx.save();
     ctx.translate(78, 525);
     ctx.rotate(-Math.PI / 2);
@@ -187,7 +207,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.strokeText('AXOLOSINT', 0, 0);
     ctx.restore();
 
-    // 6. Top-Right Vertical Solid Accent Block + Rotated Username (with brackets preserved)
     const stripW = 68;
     const stripH = 265;
     const stripX = W - 14 - stripW;
@@ -218,7 +237,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillText(sideText, 0, 0);
     ctx.restore();
 
-    // 7. Square Valorant Portrait Frame with Animated Scan Sweep & Corner Brackets
     const pSize = 276;
     const pX = 112;
     const pY = 66;
@@ -252,7 +270,6 @@ export class IdCardRenderer extends BaseRenderer {
       ctx.fillRect(pX + 6, pY + 6, pSize - 12, pSize - 12);
     }
 
-    // Subtle animated holographic scanline sweep across portrait
     const scanY = pY + ((frameIdx + 0.5) / 4) * pSize;
     const scanGrad = ctx.createLinearGradient(0, scanY - 16, 0, scanY + 16);
     scanGrad.addColorStop(0, 'rgba(255,255,255,0)');
@@ -287,7 +304,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillText(`SYS // AXO-NET-${shortSerial} // VERIFIED`, 0, 0);
     ctx.restore();
 
-    // 8. Animated Concentric Radar Ring & Protocol Bar Below Portrait
     const dialY = pY + pSize + 36;
     const dialX = pX + pSize / 2;
 
@@ -313,7 +329,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.arc(dialX, dialY, 34, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pulsing ring highlight rotates across the 3 concentric rings per frame
     [34, 27, 20].forEach((radius, idx) => {
       const isActiveRing = idx === frameIdx % 3;
       ctx.strokeStyle = isActiveRing ? t.highlight : idx === 1 ? t.secondary : t.primary;
@@ -329,13 +344,11 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillText(`01_${agentNum}`, dialX, dialY + 4);
     ctx.textAlign = 'left';
 
-    // Animated signal bars on right of dial
     ctx.fillStyle = frameIdx % 2 === 0 ? t.secondary : t.primary;
     ctx.fillRect(pX + pSize - 58, dialY - 4, 34, 8);
     ctx.fillStyle = frameIdx % 2 === 0 ? t.primary : t.secondary;
     ctx.fillRect(pX + pSize - 18, dialY - 4, 18, 8);
 
-    // 9. Operator Identity Header & Net Worth / Quote Strip
     const midY = dialY + 46;
     ctx.fillStyle = t.ink;
     ctx.font = `600 28px ${IdCardRenderer.#DISPLAY_FONT}`;
@@ -354,7 +367,7 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillStyle = t.highlight;
     ctx.font = `700 11px ${IdCardRenderer.#BODY_FONT}`;
     ctx.fillText(
-      `LV.${level}  •  NET WORTH: AX$${nwFormatted}  •  JOINED ${joinedDate}`,
+      `LV.${level || 1}  •  NET WORTH: AX$${nwFormatted}  •  JOINED ${joinedDate}`,
       34 + roleW + 12,
       midY + 23
     );
@@ -364,7 +377,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.font = `italic 12px ${IdCardRenderer.#BODY_FONT}`;
     ctx.fillText(`"${rawQuote.slice(0, 56)}"`, 34, midY + 50);
 
-    // 10. Bottom Tactical Panels: Stats Matrix (Left) + Dossier & Mascot Stamp (Right)
     const boxY = midY + 64;
     const boxH = 266;
 
@@ -444,7 +456,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.strokeRect(emblemX, emblemY, 48, 48);
     this.#drawMiniAxoStamp(emblemX + 24, emblemY + 25, t.primary, t.ink);
 
-    // 11. Neon Protocol Oath Footer
     const oathTopY = boxY + boxH + 16;
     const maxOathW = W - 68;
 
@@ -484,7 +495,6 @@ export class IdCardRenderer extends BaseRenderer {
     ctx.fillText(line2, W / 2, oathTopY + 52);
     ctx.restore();
 
-    // 12. Bottom Edge Tactical Barcode Strip
     const barStripY = H - 22;
     let bx = 22;
     let seed = Number(BigInt(userId || '1314') % 997n) + 17;
@@ -495,7 +505,6 @@ export class IdCardRenderer extends BaseRenderer {
       ctx.fillRect(bx, barStripY, Math.min(w, W - 22 - bx), 6);
       bx += w + 5;
     }
-
   }
 
   #drawMiniAxoStamp(cx, cy, gillColor, lineColor) {

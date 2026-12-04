@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { computeOperatorPerks } from './statPerks.js';
 
 export const STAT_KEYS = ['anger', 'kindness', 'charm', 'intellect', 'joy'];
 
@@ -21,10 +22,6 @@ export const DEFAULT_CUSTOMIZATION = {
 
 export function round1(val) {
   return Math.round((Number(val) || 0) * 10) / 10;
-}
-
-export function clampStat(val) {
-  return Math.max(0, Math.min(100, round1(val)));
 }
 
 export class ProfileService {
@@ -73,6 +70,8 @@ export class ProfileService {
       maxStamina: 100,
       xp: Math.max(0, Math.floor(Number(doc.xp ?? 0))),
       level: Math.max(1, Math.floor(Number(doc.level ?? 1))),
+      kills: Math.max(0, Math.floor(Number(doc.kills ?? 0))),
+      deaths: Math.max(0, Math.floor(Number(doc.deaths ?? 0))),
       portfolio: doc.portfolio || {},
       inventory: doc.inventory || {},
       activeBuffs: Array.isArray(doc.activeBuffs) ? doc.activeBuffs : [],
@@ -97,6 +96,8 @@ export class ProfileService {
       if (existing.stamina === undefined) patches.stamina = 100;
       if (existing.xp === undefined) patches.xp = 0;
       if (existing.level === undefined) patches.level = 1;
+      if (existing.kills === undefined) patches.kills = 0;
+      if (existing.deaths === undefined) patches.deaths = 0;
 
       if (Object.keys(patches).length > 0) {
         await col.updateOne({ guildId, userId }, { $set: patches });
@@ -116,6 +117,8 @@ export class ProfileService {
       stamina: 100,
       xp: 0,
       level: 1,
+      kills: 0,
+      deaths: 0,
       portfolio: {},
       inventory: {},
       activeBuffs: [],
@@ -134,6 +137,18 @@ export class ProfileService {
     return this.#normalizeProfile(fresh);
   }
 
+  async getMemberPerks(guildId, userId) {
+    const profile = await this.getOrCreateProfile(guildId, userId);
+    let member = null;
+    if (this.#client) {
+      const guild = await this.#client.guilds.fetch(guildId).catch(() => null);
+      if (guild) {
+        member = await guild.members.fetch(userId).catch(() => null);
+      }
+    }
+    return { profile, member, perks: computeOperatorPerks(profile, member) };
+  }
+
   getActiveMultiplier(profile, buffType) {
     const now = Date.now();
     const matching = (profile.activeBuffs || []).filter(
@@ -145,7 +160,7 @@ export class ProfileService {
     for (const b of matching) {
       mult *= Number(b.multiplier || 1.0);
     }
-    return round1(Math.max(0.1, Math.min(5.0, mult)));
+    return round1(Math.max(0.0, Math.min(6.0, mult)));
   }
 
   async addCurrency(guildId, userId, amount, countTowardNetWorth = true) {
@@ -168,6 +183,7 @@ export class ProfileService {
       { returnDocument: 'after' }
     );
 
+    this.#leaderboardCache.clear();
     const updated = res && 'value' in res ? res.value : res;
     return updated ? this.#normalizeProfile(updated) : null;
   }
@@ -187,6 +203,7 @@ export class ProfileService {
       { returnDocument: 'after' }
     );
 
+    this.#leaderboardCache.clear();
     const updated = res && 'value' in res ? res.value : res;
     if (!updated) {
       return { ok: false, reason: 'Insufficient funds in your wallet.' };
@@ -195,13 +212,35 @@ export class ProfileService {
     return { ok: true, profile: this.#normalizeProfile(updated) };
   }
 
-  async modifyVitals(guildId, userId, { healthDelta = 0, staminaDelta = 0, reason = 'Vitals Update', killerId = null } = {}) {
+  async recordKillDeath(guildId, victimId, killerId = null) {
+    await this.getOrCreateProfile(guildId, victimId);
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId: victimId },
+      { $inc: { deaths: 1 }, $set: { updatedAt: new Date() } }
+    );
+
+    if (killerId && killerId !== victimId) {
+      await this.getOrCreateProfile(guildId, killerId);
+      await this.#db.collection('profiles').updateOne(
+        { guildId, userId: killerId },
+        { $inc: { kills: 1 }, $set: { updatedAt: new Date() } }
+      );
+    }
+
+    this.#leaderboardCache.clear();
+  }
+
+  async modifyVitals(
+    guildId,
+    userId,
+    { healthDelta = 0, staminaDelta = 0, reason = 'Vitals Update', killerId = null } = {}
+  ) {
     const profile = await this.getOrCreateProfile(guildId, userId);
 
     let effectiveHealthDelta = round1(healthDelta);
     if (effectiveHealthDelta < 0) {
       const defenseMult = this.getActiveMultiplier(profile, 'defense');
-      if (defenseMult !== 1.0) {
+      if (defenseMult > 0 && defenseMult !== 1.0) {
         effectiveHealthDelta = round1(effectiveHealthDelta / defenseMult);
       }
     }
@@ -228,13 +267,12 @@ export class ProfileService {
   }
 
   async grantRandomLevelStats(guildId, userId) {
-    const statCount = Math.floor(Math.random() * 2) + 2; // 2 or 3 stats
+    const statCount = Math.floor(Math.random() * 2) + 2;
     const shuffled = [...STAT_KEYS].sort(() => Math.random() - 0.5).slice(0, statCount);
     const deltas = {};
 
     for (const stat of shuffled) {
-      const boost = round1(3.0 + Math.random() * 2.0); // 3.0 to 5.0
-      deltas[stat] = boost;
+      deltas[stat] = round1(3.0 + Math.random() * 2.0);
     }
 
     await this.adjustStats(guildId, userId, deltas, 'Level Up Bonus');
@@ -272,11 +310,20 @@ export class ProfileService {
     const hasDelta = STAT_KEYS.some((stat) => round1(deltas[stat] || 0) !== 0);
     if (!hasDelta) return;
 
-    await this.getOrCreateProfile(guildId, userId);
+    const { profile, perks } = await this.getMemberPerks(guildId, userId);
+    const statsPotionMult = this.getActiveMultiplier(profile, 'stats_xp');
+    const joyMult = perks.joyStatMultiplier;
 
+    const effectiveDeltas = {};
     const setFields = { updatedAt: new Date() };
+
     for (const stat of STAT_KEYS) {
-      const delta = round1(deltas[stat] || 0);
+      let delta = round1(deltas[stat] || 0);
+      if (delta > 0) {
+        delta = round1(delta * joyMult * statsPotionMult);
+      }
+      effectiveDeltas[stat] = delta;
+
       setFields[`stats.${stat}`] = {
         $round: [
           {
@@ -293,11 +340,11 @@ export class ProfileService {
     );
 
     this.#leaderboardCache.clear();
-    this.#statLogger?.record(guildId, userId, deltas, source);
+    this.#statLogger?.record(guildId, userId, effectiveDeltas, source);
   }
 
   async getLeaderboard(guildId, category = 'average', limit = 10) {
-    const validCategories = ['average', ...STAT_KEYS];
+    const validCategories = ['average', 'level', 'kills', 'deaths', 'netWorth', 'wallet', ...STAT_KEYS];
     const safeCategory = validCategories.includes(category) ? category : 'average';
     const cacheKey = `${guildId}:${safeCategory}:${limit}`;
 
@@ -307,7 +354,15 @@ export class ProfileService {
     }
 
     const col = this.#db.collection('profiles');
-    const sortField = safeCategory === 'average' ? 'averageScore' : `stats.${safeCategory}`;
+    const fieldMap = {
+      average: 'averageScore',
+      level: 'level',
+      kills: 'kills',
+      deaths: 'deaths',
+      netWorth: 'netWorth',
+      wallet: 'wallet',
+    };
+    const sortField = fieldMap[safeCategory] || `stats.${safeCategory}`;
 
     const pipeline = [
       { $match: { guildId } },
@@ -330,11 +385,10 @@ export class ProfileService {
         },
       },
       {
-        $sort: {
-          [sortField]: -1,
-          messagesScored: -1,
-          agentNumber: 1,
-        },
+        $sort:
+          safeCategory === 'level'
+            ? { level: -1, xp: -1, agentNumber: 1 }
+            : { [sortField]: -1, messagesScored: -1, agentNumber: 1 },
       },
       { $limit: limit },
       {
@@ -344,7 +398,12 @@ export class ProfileService {
           agentNumber: 1,
           stats: 1,
           averageScore: 1,
-          messagesScored: 1,
+          level: 1,
+          xp: 1,
+          kills: 1,
+          deaths: 1,
+          netWorth: 1,
+          wallet: 1,
         },
       },
     ];
@@ -353,7 +412,7 @@ export class ProfileService {
 
     this.#leaderboardCache.set(cacheKey, {
       data: topEntries,
-      expiresAt: Date.now() + 30_000,
+      expiresAt: Date.now() + 20_000,
     });
 
     return topEntries;
@@ -396,6 +455,16 @@ export class ProfileService {
         .toArray();
 
       return { rank: (higherCount[0]?.count ?? 0) + 1, score: avg };
+    }
+
+    const topFields = ['level', 'kills', 'deaths', 'netWorth', 'wallet'];
+    if (topFields.includes(category)) {
+      const userVal = Number(profile[category] ?? 0);
+      const higherCount = await col.countDocuments({
+        guildId,
+        [category]: { $gt: userVal },
+      });
+      return { rank: higherCount + 1, score: userVal };
     }
 
     const userVal = round1(s[category] ?? 10.0);
@@ -454,11 +523,12 @@ export class ProfileService {
     this.#pendingWrites.clear();
     this.#leaderboardCache.clear();
 
+    const ops = [];
     for (const item of batch) {
-      await this.getOrCreateProfile(item.guildId, item.userId);
-    }
+      const { profile, perks } = await this.getMemberPerks(item.guildId, item.userId);
+      const statsPotionMult = this.getActiveMultiplier(profile, 'stats_xp');
+      const joyMult = perks.joyStatMultiplier;
 
-    const ops = batch.map((item) => {
       const setFields = {
         messagesScored: { $add: [{ $ifNull: ['$messagesScored', 0] }, item.messagesScored] },
         lastFlushBatchId: batchId,
@@ -466,23 +536,27 @@ export class ProfileService {
       };
 
       for (const stat of STAT_KEYS) {
+        let delta = round1(item[stat] || 0);
+        if (delta > 0) {
+          delta = round1(delta * joyMult * statsPotionMult);
+        }
         setFields[`stats.${stat}`] = {
           $round: [
             {
-              $max: [0, { $min: [100, { $add: [{ $ifNull: [`$stats.${stat}`, 10.0] }, item[stat]] }] }],
+              $max: [0, { $min: [100, { $add: [{ $ifNull: [`$stats.${stat}`, 10.0] }, delta] }] }],
             },
             1,
           ],
         };
       }
 
-      return {
+      ops.push({
         updateOne: {
           filter: { guildId: item.guildId, userId: item.userId },
           update: [{ $set: setFields }],
         },
-      };
-    });
+      });
+    }
 
     await this.#db.collection('profiles').bulkWrite(ops, { ordered: false }).catch((err) => {
       console.error('[ProfileService] Bulk stat write failed:', err);

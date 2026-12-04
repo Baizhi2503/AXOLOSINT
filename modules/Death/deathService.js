@@ -108,6 +108,7 @@ export class DeathService {
       expiresAt: Date.now() + DEATH_TIMEOUT_MS,
     };
     await this.#writeVault(vault);
+    await this.#profileService.recordKillDeath(guildId, userId, killerId);
 
     if (removableRoles.size > 0) {
       await member.roles.remove(removableRoles, `[AXO Death] ${reason}`).catch(() => {});

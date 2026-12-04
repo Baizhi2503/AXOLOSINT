@@ -12,8 +12,25 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { BaseEmbed } from '../../core/embed.js';
-import { EMOJIS, formatAX } from '../../core/emojis.js';
+import { EMOJIS, formatAX, formatAXPlain } from '../../core/emojis.js';
 import { CARD_THEMES, IdCardRenderer } from './idCardRenderer.js';
+import { computeOperatorPerks } from './statPerks.js';
+
+const LB_CATEGORIES = {
+  level: { label: 'Operator Level & Clearance', emoji: EMOJIS.level, color: 0x33c6ff },
+  netWorth: { label: 'Net Worth (Lifetime AX$)', emoji: EMOJIS.netWorth, color: 0xffd166 },
+  wallet: { label: 'Wallet Balance (Liquid AX$)', emoji: EMOJIS.currency, color: 0x00e5a0 },
+  kills: { label: 'Confirmed Kills', emoji: EMOJIS.weapon, color: 0xff5a3c },
+  deaths: { label: 'Total Deaths', emoji: EMOJIS.ghost, color: 0x94a3b8 },
+  average: { label: 'Cumulative Stat Average (All 5)', emoji: '🏆', color: 0xff4f9e },
+  anger: { label: 'Anger', emoji: '🔥', color: 0xff3b30 },
+  kindness: { label: 'Kindness', emoji: '💖', color: 0xff69b4 },
+  charm: { label: 'Charm', emoji: '✨', color: 0x9b59b6 },
+  intellect: { label: 'Intellect', emoji: '🧠', color: 0x33c6ff },
+  joy: { label: 'Joy', emoji: '☀️', color: 0xf1c40f },
+};
+
+const MEDALS = ['🥇', '🥈', '🥉'];
 
 export class ProfileCommand {
   #profileService;
@@ -25,9 +42,37 @@ export class ProfileCommand {
 
     this.data = new SlashCommandBuilder()
       .setName('profile')
-      .setDescription('View an operator profile, vitals, economy, stats, and AXOLOSINT ID card')
-      .addUserOption((opt) =>
-        opt.setName('user').setDescription('Member whose profile you want to inspect (defaults to you)')
+      .setDescription('Inspect operator profiles, tier perks, ID cards, and server leaderboards')
+      .addSubcommand((sub) =>
+        sub
+          .setName('view')
+          .setDescription('View an operator profile, vitals, active perks, and AXOLOSINT ID card')
+          .addUserOption((opt) =>
+            opt.setName('user').setDescription('Member whose profile you want to inspect (defaults to you)')
+          )
+      )
+      .addSubcommand((sub) =>
+        sub
+          .setName('leaderboard')
+          .setDescription('View Top 10 rankings for Level, Kills, Deaths, Net Worth, or Stats')
+          .addStringOption((opt) =>
+            opt
+              .setName('category')
+              .setDescription('Leaderboard category to display')
+              .addChoices(
+                { name: '🎖️ Level', value: 'level' },
+                { name: '💎 Net Worth', value: 'netWorth' },
+                { name: '🪙 Wallet Balance', value: 'wallet' },
+                { name: '🔫 Kills', value: 'kills' },
+                { name: '👻 Deaths', value: 'deaths' },
+                { name: '🏆 Cumulative Stat Average', value: 'average' },
+                { name: '🔥 Anger', value: 'anger' },
+                { name: '💖 Kindness', value: 'kindness' },
+                { name: '✨ Charm', value: 'charm' },
+                { name: '🧠 Intellect', value: 'intellect' },
+                { name: '☀️ Joy', value: 'joy' }
+              )
+          )
       );
   }
 
@@ -53,7 +98,7 @@ export class ProfileCommand {
     return Boolean(modRoleId && member?.roles?.cache?.has(modRoleId));
   }
 
-  #buildComponents(targetUserId, viewerMember, activeTheme = 'protocol_pink') {
+  #buildProfileComponents(targetUserId, viewerMember, activeTheme = 'protocol_pink') {
     const viewerUserId = viewerMember.id;
     const isOwner = targetUserId === viewerUserId;
     const canGenerate = this.#canGenerateCard(viewerMember, targetUserId, viewerUserId);
@@ -102,6 +147,66 @@ export class ProfileCommand {
     return rows;
   }
 
+  #buildLeaderboardMenu(ownerId, activeCategory) {
+    const select = new StringSelectMenuBuilder()
+      .setCustomId(`profile:lb:${ownerId}`)
+      .setPlaceholder('Switch Leaderboard Category...')
+      .addOptions(
+        Object.entries(LB_CATEGORIES).map(([key, meta]) => ({
+          label: meta.label,
+          value: key,
+          emoji: meta.emoji,
+          default: key === activeCategory,
+        }))
+      );
+
+    return [new ActionRowBuilder().addComponents(select)];
+  }
+
+  #formatScoreForCategory(entry, category) {
+    switch (category) {
+      case 'level':
+        return `**Lv.${entry.level ?? 1}** (\`${(entry.xp ?? 0).toLocaleString()} XP\`)`;
+      case 'netWorth':
+        return `**${formatAXPlain(entry.netWorth ?? 100)}**`;
+      case 'wallet':
+        return `**${formatAXPlain(entry.wallet ?? 100)}**`;
+      case 'kills':
+        return `**${entry.kills ?? 0}** Kills`;
+      case 'deaths':
+        return `**${entry.deaths ?? 0}** Deaths`;
+      case 'average':
+        return `**${(entry.averageScore ?? 10).toFixed(1)}** avg`;
+      default:
+        return `**${Number(entry.stats?.[category] ?? 10).toFixed(1)}** / 100`;
+    }
+  }
+
+  async #renderLeaderboard(guild, viewerId, category) {
+    const meta = LB_CATEGORIES[category] || LB_CATEGORIES.level;
+    const [topEntries, callerRank] = await Promise.all([
+      this.#profileService.getLeaderboard(guild.id, category, 10),
+      this.#profileService.getUserRank(guild.id, viewerId, category),
+    ]);
+
+    const lines = topEntries.length
+      ? topEntries.map((entry, idx) => {
+          const rankBadge = MEDALS[idx] || `\`#${String(idx + 1).padStart(2, '0')}\``;
+          const agentTag = entry.agentNumber
+            ? `\`#${String(entry.agentNumber).padStart(2, '0')}\``
+            : '';
+          return `${rankBadge} ${agentTag} <@${entry.userId}> — ${meta.emoji} ${this.#formatScoreForCategory(entry, category)}`;
+        })
+      : ['*No operator records found yet.*'];
+
+    return new BaseEmbed({
+      title: `${meta.emoji} AXOLOSINT Leaderboard • ${meta.label}`,
+      description: lines.join('\n'),
+      color: meta.color,
+      footer: `Your Rank: #${callerRank.rank} (${callerRank.score}) • Updates every 20s`,
+    }).build();
+  }
+
   async execute(interaction) {
     if (!interaction.inGuild()) {
       return interaction.reply({
@@ -110,12 +215,26 @@ export class ProfileCommand {
       });
     }
 
+    const sub = interaction.options.getSubcommand();
     await interaction.deferReply();
     await this.#profileService.flushWrites();
+
+    if (sub === 'leaderboard') {
+      const category = interaction.options.getString('category') || 'level';
+      const embedBuilt = await this.#renderLeaderboard(interaction.guild, interaction.user.id, category);
+
+      await interaction.editReply({
+        ...embedBuilt,
+        components: this.#buildLeaderboardMenu(interaction.user.id, category),
+        allowedMentions: { users: [] },
+      });
+      return;
+    }
 
     const targetUser = interaction.options.getUser('user') || interaction.user;
     const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
     const profile = await this.#profileService.getOrCreateProfile(interaction.guild.id, targetUser.id);
+    const perks = computeOperatorPerks(profile, member);
 
     const joinedUnix = member?.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null;
     const joinedDisplay = joinedUnix ? `<t:${joinedUnix}:D> (<t:${joinedUnix}:R>)` : 'Unknown';
@@ -127,17 +246,17 @@ export class ProfileCommand {
       title: `🪪 Operator Profile • ${member?.displayName || targetUser.username}`,
       description: `> *"${cleanQuote}"*`,
       color: 0xff4f9e,
-      footer: `AXOLOSINT • Level ${profile.level} (${profile.xp.toLocaleString()} XP)`,
+      footer: `AXOLOSINT • Lv.${profile.level} • K/D: ${profile.kills}/${profile.deaths}`,
     })
       .addField('Joined Server', joinedDisplay, true)
       .addField('Dream Role', `\`${customization.dreamRole}\``, true)
       .addField('Best Friend', `${customization.bestFriend}`, true)
       .addField(
-        'Vitals & Economy',
+        'Vitals, Economy & Combat',
         [
           `${EMOJIS.health} **Health:** ${this.#formatBar(profile.health, false)}`,
           `${EMOJIS.stamina} **Stamina:** ${this.#formatBar(profile.stamina, false)}`,
-          `${EMOJIS.level} **Level:** \`Lv.${profile.level}\` (${EMOJIS.xp} \`${profile.xp.toLocaleString()} XP\`)`,
+          `${EMOJIS.level} **Level:** \`Lv.${profile.level}\` (${EMOJIS.xp} \`${profile.xp.toLocaleString()} XP\`)  •  ⚔️ **K/D:** \`${profile.kills} / ${profile.deaths}\``,
           `💳 **Wallet:** ${formatAX(profile.wallet)}  •  ${EMOJIS.netWorth} **Net Worth:** ${formatAX(profile.netWorth)}`,
         ].join('\n'),
         false
@@ -153,6 +272,14 @@ export class ProfileCommand {
         ].join('\n'),
         false
       )
+      .addField(
+        'Active Stat Tier Perks',
+        [
+          `☕ **Cafe Discount:** \`${perks.cafeDiscountPct}%\`  •  🧪 **Potion Power:** \`${perks.potionBonusMultiplier}x\``,
+          `🔫 **Weapon Damage:** \`${perks.damageMultiplier}x\`  •  📈 **Stock Edge:** \`${perks.stockEdgePct}%\`  •  ☀️ **Stat Growth:** \`${perks.joyStatMultiplier}x\``,
+        ].join('\n'),
+        false
+      )
       .addField('Likes', customization.likes, true)
       .addField('Dislikes', customization.dislikes, true)
       .build();
@@ -161,12 +288,32 @@ export class ProfileCommand {
 
     await interaction.editReply({
       ...embedBuilt,
-      components: this.#buildComponents(targetUser.id, interaction.member, customization.theme),
+      components: this.#buildProfileComponents(targetUser.id, interaction.member, customization.theme),
     });
   }
 
   async handleSelectMenu(interaction) {
     const [, action, targetUserId] = interaction.customId.split(':');
+
+    if (action === 'lb') {
+      if (interaction.user.id !== targetUserId) {
+        return interaction.reply({
+          content: 'Run `/profile leaderboard` yourself to switch categories!',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      const chosenCategory = interaction.values[0];
+      const embedBuilt = await this.#renderLeaderboard(interaction.guild, interaction.user.id, chosenCategory);
+
+      await interaction.update({
+        ...embedBuilt,
+        components: this.#buildLeaderboardMenu(targetUserId, chosenCategory),
+        allowedMentions: { users: [] },
+      });
+      return;
+    }
+
     if (action !== 'theme') return;
 
     if (interaction.user.id !== targetUserId) {
@@ -180,7 +327,7 @@ export class ProfileCommand {
     await this.#profileService.setTheme(interaction.guild.id, targetUserId, chosenTheme);
 
     await interaction.update({
-      components: this.#buildComponents(targetUserId, interaction.member, chosenTheme),
+      components: this.#buildProfileComponents(targetUserId, interaction.member, chosenTheme),
     });
   }
 

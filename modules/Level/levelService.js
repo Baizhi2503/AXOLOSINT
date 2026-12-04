@@ -1,5 +1,5 @@
 import { BaseEmbed } from '../../core/embed.js';
-import { EMOJIS, formatAX } from '../../core/emojis.js';
+import { EMOJIS, formatAX, formatAXPlain } from '../../core/emojis.js';
 import { LEVEL_MILESTONES, MAX_LEVEL, getMilestoneForLevel, xpRequiredForLevel } from './levelConfig.js';
 
 const CHAT_XP_COOLDOWN_MS = 20_000;
@@ -63,7 +63,7 @@ export class LevelService {
     const xpMult = this.#profileService.getActiveMultiplier(profile, 'chat_xp');
     if (xpMult <= 0) return;
 
-    const baseXp = Math.floor(Math.random() * 11) + 15; // 15..25 base XP
+    const baseXp = Math.floor(Math.random() * 11) + 15;
     const gainedXp = Math.max(1, Math.round(baseXp * xpMult));
 
     let currentXp = profile.xp + gainedXp;
@@ -94,21 +94,46 @@ export class LevelService {
     const statBoosts = await this.#profileService.grantRandomLevelStats(message.guildId, message.author.id);
     const milestone = await this.#syncMilestoneRoles(message.guild, message.author.id, currentLevel);
 
+    const rankTitle = milestone?.title || 'Operator';
     const statLines = Object.entries(statBoosts)
       .map(([stat, val]) => `• **${stat.toUpperCase()}** \`+${val.toFixed(1)}\``)
       .join('\n');
 
+    const nextXpText =
+      currentLevel >= MAX_LEVEL
+        ? 'Maximum Level Reached!'
+        : `Next Level: ${xpRequiredForLevel(currentLevel).toLocaleString()} XP required`;
+
     const lvlEmbed = new BaseEmbed({
-      title: `${EMOJIS.level} LEVEL UP • Operator ${message.member?.displayName || message.author.username}`,
+      title: `${EMOJIS.level} LEVEL UP • ${message.member?.displayName || message.author.username}`,
       description: [
-        `Congratulations <@${message.author.id}>! You advanced to **Level ${currentLevel}** (**${milestone?.title || 'Operator'}**).`,
-        `**Currency Reward:** ${formatAX(coinReward)}`,
-        `**Random Stat Growth:**\n${statLines}`,
+        `Congratulations <@${message.author.id}>! You advanced to **Level ${currentLevel}** (**${rankTitle}**).`,
+        `**Level-Up Bonus:** ${formatAX(coinReward)}`,
+        `**Stat Growth:**\n${statLines}`,
       ].join('\n\n'),
       color: 0x00e5a0,
-      footer: `Next Level: ${xpRequiredForLevel(currentLevel).toLocaleString()} XP required`,
+      footer: nextXpText,
     }).build();
 
-    await message.channel.send(lvlEmbed).catch(() => {});
+    if (!message.channel?.isTextBased()) return;
+
+    try {
+      await message.channel.send({
+        content: `🎉 <@${message.author.id}> leveled up to **Level ${currentLevel}**!`,
+        ...lvlEmbed,
+        allowedMentions: { users: [message.author.id] },
+      });
+    } catch {
+      const compactStats = Object.entries(statBoosts)
+        .map(([stat, val]) => `${stat.toUpperCase()} +${val.toFixed(1)}`)
+        .join(', ');
+
+      await message.channel
+        .send({
+          content: `🎉 <@${message.author.id}> leveled up to **Level ${currentLevel}** (**${rankTitle}**) and earned **${formatAXPlain(coinReward)}** + (${compactStats})!`,
+          allowedMentions: { users: [message.author.id] },
+        })
+        .catch(() => {});
+    }
   }
 }

@@ -1,3 +1,146 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  MessageFlags,
+  ModalBuilder,
+  SlashCommandBuilder,
+  StringSelectMenuBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from 'discord.js';
+import { BaseEmbed } from '../../core/embed.js';
+import { EMOJIS, formatAX, formatAXPlain } from '../../core/emojis.js';
+
+const CATEGORY_META = {
+  potions: { label: 'Potions & Elixirs', emoji: EMOJIS.potion, color: 0x00e5a0 },
+  weapons: { label: 'Weapons & Cyber Gear', emoji: EMOJIS.weapon, color: 0xff5a3c },
+  boxes: { label: 'Mystery Boxes (4 Tiers)', emoji: EMOJIS.box, color: 0xffb21f },
+};
+
+export class MarketCommand {
+  #marketService;
+  #profileService;
+
+  constructor(marketService, profileService) {
+    this.#marketService = marketService;
+    this.#profileService = profileService;
+    this.cooldown = 4;
+
+    this.data = new SlashCommandBuilder()
+      .setName('market')
+      .setDescription('Browse the 6-hour rotating Black-Market Shop (Potions, Weapons, Mystery Boxes)');
+  }
+
+  async #renderShop(guildId, userId, category = 'potions') {
+    const [rotation, profile] = await Promise.all([
+      this.#marketService.getCurrentRotation(guildId),
+      this.#profileService.getOrCreateProfile(guildId, userId),
+    ]);
+
+    const meta = CATEGORY_META[category] || CATEGORY_META.potions;
+    const catItems = rotation.items.filter((i) => i.category === category);
+    const resetUnix = Math.floor(Number(rotation.expiresAt) / 1000);
+
+    const lines = catItems.map((item) => {
+      const stockBadge = item.stockLeft > 0 ? `Stock: \`${item.stockLeft}/${item.maxStock}\`` : '**SOLD OUT**';
+      return `${item.name} — **${formatAXPlain(item.price)}** (${stockBadge})\n> *${item.description}*`;
+    });
+
+    const embedBuilt = new BaseEmbed({
+      title: `${meta.emoji} AXOLOSINT Black Market • ${meta.label}`,
+      description: [
+        `**Your Wallet:** ${formatAX(profile.wallet)}  •  **Next Rotation:** <t:${resetUnix}:R>`,
+        '',
+        ...lines,
+      ].join('\n'),
+      color: meta.color,
+      footer: '4 limited-stock items per category • Refreshes every 6 hours',
+    }).build();
+
+    const catSelect = new StringSelectMenuBuilder()
+      .setCustomId(`market:cat:${userId}`)
+      .setPlaceholder('Switch Shop Category...')
+      .addOptions(
+        Object.entries(CATEGORY_META).map(([key, c]) => ({
+          label: c.label,
+          value: key,
+          emoji: c.emoji,
+          default: key === category,
+        }))
+      );
+
+    const buyOptions = catItems
+      .filter((i) => i.stockLeft > 0)
+      .map((i) => ({
+        label: `${i.name} (${formatAXPlain(i.price)})`.slice(0, 100),
+        description: `${i.stockLeft} left • ${i.description}`.slice(0, 100),
+        value: i.id,
+      }));
+
+    const rows = [new ActionRowBuilder().addComponents(catSelect)];
+
+    if (buyOptions.length > 0) {
+      const buySelect = new StringSelectMenuBuilder()
+        .setCustomId(`market:buy:${userId}:${category}`)
+        .setPlaceholder('Purchase an item from this shelf...')
+        .addOptions(buyOptions);
+      rows.push(new ActionRowBuilder().addComponents(buySelect));
+    }
+
+    return { ...embedBuilt, components: rows };
+  }
+
+  async execute(interaction) {
+    if (!interaction.inGuild()) {
+      return interaction.reply({
+        content: 'The Black Market is only accessible inside the server.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    await interaction.deferReply();
+    const view = await this.#renderShop(interaction.guild.id, interaction.user.id, 'potions');
+    await interaction.editReply(view);
+  }
+
+  async handleSelectMenu(interaction) {
+    const [, action, ownerId, currentCat] = interaction.customId.split(':');
+    if (interaction.user.id !== ownerId) {
+      return interaction.reply({
+        content: 'Run `/market` yourself to browse and buy items!',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (action === 'cat') {
+      const chosenCat = interaction.values[0];
+      const view = await this.#renderShop(interaction.guild.id, ownerId, chosenCat);
+      await interaction.update(view);
+      return;
+    }
+
+    if (action === 'buy') {
+      const itemId = interaction.values[0];
+      const res = await this.#marketService.buyItem(interaction.guild.id, ownerId, itemId);
+
+      if (!res.ok) {
+        return interaction.reply({
+          content: `❌ ${res.reason}`,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+
+      const updatedView = await this.#renderShop(interaction.guild.id, ownerId, currentCat || 'potions');
+      await interaction.update(updatedView);
+      await interaction.followUp({
+        content: `✅ Purchased **1x ${res.item.name}** for **${formatAXPlain(res.item.price)}**! Use \`/inventory\` to activate or deploy it.`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+  }
+}
+
 export class InventoryCommand {
   #marketService;
   #profileService;

@@ -23,10 +23,11 @@ export default class ProfileModule extends BaseModule {
   }
 
   registerEvents(client) {
-    this.#statLogger.attachClient(client);
-    this.#analyzerPool.attachClient(client);
-    client.profileService = this.#profileService;
-    client.on(Events.MessageCreate, (message) => {
+      this.#statLogger.attachClient(client);
+      this.#profileService.attachClient(client);
+      this.#analyzerPool.attachClient(client);
+      client.profileService = this.#profileService;
+      client.on(Events.MessageCreate, (message) => {
       this.#analyzerPool.enqueueMessage(message);
     });
   }

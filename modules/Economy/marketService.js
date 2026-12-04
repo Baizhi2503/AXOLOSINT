@@ -149,8 +149,11 @@ export class MarketService {
   }
 
   async consumePotion(guildId, userId, potionId) {
-    const meta = POTION_CATALOG.find((p) => p.id === potionId);
-    if (!meta) return { ok: false, reason: 'Unknown potion.' };
+    const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
+    const effectiveMult =
+      meta.multiplier > 1.0
+        ? round1(meta.multiplier * perks.potionBonusMultiplier)
+        : meta.multiplier;
 
     const res = await this.#db.collection('profiles').findOneAndUpdate(
       { guildId, userId, [`inventory.${potionId}`]: { $gte: 1 } },

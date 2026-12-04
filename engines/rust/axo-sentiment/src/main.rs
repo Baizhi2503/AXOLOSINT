@@ -9,15 +9,15 @@ use std::io::{self, BufRead, Write};
 struct PhraseRule {
     pattern: String,
     #[serde(default)]
-    anger: i32,
+    anger: f64,
     #[serde(default)]
-    kindness: i32,
+    kindness: f64,
     #[serde(default)]
-    charm: i32,
+    charm: f64,
     #[serde(default)]
-    intellect: i32,
+    intellect: f64,
     #[serde(default)]
-    joy: i32,
+    joy: f64,
 }
 
 #[derive(Deserialize)]
@@ -36,11 +36,11 @@ struct BatchRequest {
 #[derive(Serialize, Clone)]
 struct PhraseHit {
     pattern: String,
-    anger: i32,
-    kindness: i32,
-    charm: i32,
-    intellect: i32,
-    joy: i32,
+    anger: f64,
+    kindness: f64,
+    charm: f64,
+    intellect: f64,
+    joy: f64,
 }
 
 #[derive(Serialize)]

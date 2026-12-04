@@ -19,6 +19,7 @@ export default class ModerationModule extends BaseModule {
     client.moderationAction = this.#actionCmd;
     client.once(Events.ClientReady, () => {
       this.#actionCmd.restoreScheduledMutes(client);
+      this.#actionCmd.restoreScheduledBlinds(client);
     });
   }
 }

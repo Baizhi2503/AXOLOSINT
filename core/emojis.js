@@ -12,6 +12,7 @@ export const EMOJIS = {
   weapon: '🔫',
   hammer: '🔨',
   neutralizer: '🧬',
+  blind: '🔦',
   box: '📦',
   revive: '🕊️',
   ghost: '👻',

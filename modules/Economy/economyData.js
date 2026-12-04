@@ -59,6 +59,14 @@ export const WEAPON_CATALOG = [
     description: 'Slams a target with a 1-minute server mute.',
   },
   {
+    id: 'weapon_flashbang',
+    category: 'weapons',
+    name: '🔦 Neural Flashbang',
+    price: 290,
+    maxStock: 4,
+    description: 'Blinds a target for 3 minutes — wipes their Read Message History temporarily.',
+  },
+  {
     id: 'weapon_revolver',
     category: 'weapons',
     name: '🔫 Russian Roulette Revolver',
@@ -72,7 +80,7 @@ export const WEAPON_CATALOG = [
     name: '🧬 Stat Neutralizer',
     price: 280,
     maxStock: 5,
-    description: 'Injects a target to reduce one chosen stat by 5.0 points.',
+    description: 'Injects a target to reduce one chosen stat by 5.0 points (scaled by Anger).',
   },
   {
     id: 'weapon_emp_jammer',

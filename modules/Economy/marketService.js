@@ -149,11 +149,8 @@ export class MarketService {
   }
 
   async consumePotion(guildId, userId, potionId) {
-    const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
-    const effectiveMult =
-      meta.multiplier > 1.0
-        ? round1(meta.multiplier * perks.potionBonusMultiplier)
-        : meta.multiplier;
+    const meta = POTION_CATALOG.find((p) => p.id === potionId);
+    if (!meta) return { ok: false, reason: 'Unknown potion.' };
 
     const res = await this.#db.collection('profiles').findOneAndUpdate(
       { guildId, userId, [`inventory.${potionId}`]: { $gte: 1 } },
@@ -163,8 +160,17 @@ export class MarketService {
     const updated = res && 'value' in res ? res.value : res;
     if (!updated) return { ok: false, reason: `You don't have any **${meta.name}**.` };
 
+    const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
+    const effectiveMult =
+      meta.multiplier > 1.0
+        ? round1(meta.multiplier * perks.potionBonusMultiplier)
+        : meta.multiplier;
+
     if (meta.effectType === 'health') {
-      const delta = meta.multiplier < 1.0 ? -Math.round(20 / meta.multiplier) : Math.round(25 * meta.multiplier);
+      const delta =
+        meta.multiplier < 1.0
+          ? -Math.round(20 / meta.multiplier)
+          : Math.round(25 * effectiveMult);
       const vitals = await this.#profileService.modifyVitals(guildId, userId, {
         healthDelta: delta,
         reason: `Drank ${meta.name}`,
@@ -177,8 +183,8 @@ export class MarketService {
 
     const buffEntry = {
       type: meta.effectType,
-      multiplier: meta.multiplier,
-      label: meta.name,
+      multiplier: effectiveMult,
+      label: `${meta.name} (${effectiveMult}x)`,
       expiresAt: Date.now() + meta.durationMs,
     };
 
@@ -189,7 +195,7 @@ export class MarketService {
 
     return {
       ok: true,
-      summary: `${EMOJIS.potion} Activated **${meta.name}** (${meta.multiplier}x) for **${Math.round(meta.durationMs / 60_000)} minutes**!`,
+      summary: `${EMOJIS.potion} Activated **${meta.name}** at **${effectiveMult}x** power for **${Math.round(meta.durationMs / 60_000)} minutes**!`,
     };
   }
 
@@ -208,19 +214,62 @@ export class MarketService {
       return { ok: false, reason: 'You do not own that weapon.' };
     }
 
+    const { perks: attackerPerks } = await this.#profileService.getMemberPerks(guildId, attackerId);
+
     if (weaponKey === 'mute_hammer') {
+      const durationMs = Math.round(60_000 * attackerPerks.damageMultiplier);
       if (client.moderationAction) {
         await client.moderationAction.applySystemMute(
           client,
           guildId,
           targetId,
-          60_000,
+          durationMs,
           `Bonked by <@${attackerId}> using a Mute Hammer`
         );
       }
+      const secs = Math.round(durationMs / 1000);
       return {
         ok: true,
-        publicMsg: `${EMOJIS.hammer} <@${attackerId}> swung the **Mute Hammer** and muted <@${targetId}> for **1 minute**!`,
+        publicMsg: `${EMOJIS.hammer} <@${attackerId}> swung the **Mute Hammer** and muted <@${targetId}> for **${secs} seconds**!`,
+      };
+    }
+
+    if (weaponKey === 'flashbang') {
+      const baseSeconds = 180;
+      const totalSeconds = Math.round(baseSeconds * attackerPerks.damageMultiplier);
+      const durationMs = totalSeconds * 1000;
+
+      if (!client.moderationAction) {
+        await this.#db.collection('profiles').updateOne(
+          { guildId, userId: attackerId },
+          { $inc: { [`inventory.${weaponKey}`]: 1 } }
+        );
+        return { ok: false, reason: 'Moderation service unavailable.' };
+      }
+
+      const applied = await client.moderationAction.applySystemBlind(
+        client,
+        guildId,
+        targetId,
+        durationMs,
+        `Flashbanged by <@${attackerId}>`
+      );
+
+      if (!applied) {
+        await this.#db.collection('profiles').updateOne(
+          { guildId, userId: attackerId },
+          { $inc: { [`inventory.${weaponKey}`]: 1 } }
+        );
+        return {
+          ok: false,
+          reason: 'Could not blind that target (verify `BLIND_ROLE_ID` is configured below AXO\'s role).',
+        };
+      }
+
+      const mins = (totalSeconds / 60).toFixed(1).replace(/\.0$/, '');
+      return {
+        ok: true,
+        publicMsg: `${EMOJIS.blind} **FLASHBANG OUT!** <@${attackerId}> blinded <@${targetId}> for **${mins} minutes** — their message history is wiped!`,
       };
     }
 
@@ -254,15 +303,16 @@ export class MarketService {
         ? statChoice
         : STAT_KEYS[Math.floor(Math.random() * STAT_KEYS.length)];
 
+      const drain = round1(5.0 * attackerPerks.damageMultiplier);
       await this.#profileService.adjustStats(
         guildId,
         targetId,
-        { [chosenStat]: -5.0 },
+        { [chosenStat]: -drain },
         `Stat Neutralizer by ${attackerId}`
       );
       return {
         ok: true,
-        publicMsg: `${EMOJIS.neutralizer} <@${attackerId}> injected <@${targetId}> with a **Stat Neutralizer**, draining **-5.0 ${chosenStat.toUpperCase()}**!`,
+        publicMsg: `${EMOJIS.neutralizer} <@${attackerId}> injected <@${targetId}> with a **Stat Neutralizer**, draining **-${drain.toFixed(1)} ${chosenStat.toUpperCase()}**!`,
       };
     }
 
@@ -288,7 +338,7 @@ export class MarketService {
 
     if (weaponKey === 'packet_sniffer') {
       const victim = await this.#profileService.getOrCreateProfile(guildId, targetId);
-      const pct = 0.08 + Math.random() * 0.07; // 8% - 15%
+      const pct = (0.08 + Math.random() * 0.07) * attackerPerks.damageMultiplier;
       const stolen = round1(Math.min(victim.wallet, victim.wallet * pct));
       if (stolen <= 0) {
         return {

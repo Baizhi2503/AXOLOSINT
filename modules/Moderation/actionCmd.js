@@ -14,6 +14,7 @@ const ACTION_META = {
 export class ActionCommand {
   #db;
   #muteTimers = new Map();
+  #blindTimers = new Map();
 
   constructor(db) {
     this.#db = db;
@@ -66,6 +67,13 @@ export class ActionCommand {
     }
   }
 
+  async restoreScheduledBlinds(client) {
+    const activeBlinds = await this.#db.collection('mod_blinds').find({}).toArray();
+    for (const record of activeBlinds) {
+      this.#scheduleUnblind(client, record);
+    }
+  }
+
   async applySystemMute(client, guildId, userId, durationMs, reason) {
     const muteRoleId = process.env.MUTE_ROLE_ID;
     if (!muteRoleId) return false;
@@ -112,6 +120,63 @@ export class ActionCommand {
 
     await this.#sendModLog(guild, logEmbed);
     return true;
+  }
+
+  async applySystemBlind(client, guildId, userId, durationMs, reason) {
+    const blindRoleId = process.env.BLIND_ROLE_ID?.trim();
+    if (!blindRoleId) return false;
+
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return false;
+
+    const member = await guild.members.fetch(userId).catch(() => null);
+    if (!member || member.id === guild.ownerId) return false;
+
+    const botMember = guild.members.me;
+    const blindRole =
+      guild.roles.cache.get(blindRoleId) ||
+      (await guild.roles.fetch(blindRoleId).catch(() => null));
+
+    if (!blindRole || blindRole.position >= botMember.roles.highest.position) return false;
+    if (member.roles.highest.position >= botMember.roles.highest.position) return false;
+
+    await member.roles.add(blindRoleId, `[AXO Black Market] ${reason}`);
+
+    const expiresAt = new Date(Date.now() + durationMs);
+    const record = { guildId: guild.id, userId, expiresAt };
+    await this.#db.collection('mod_blinds').updateOne(
+      { guildId: guild.id, userId },
+      { $set: record },
+      { upsert: true }
+    );
+    this.#scheduleUnblind(client, record);
+    return true;
+  }
+
+  #scheduleUnblind(client, record) {
+    const key = `${record.guildId}:${record.userId}`;
+    if (this.#blindTimers.has(key)) {
+      clearTimeout(this.#blindTimers.get(key));
+    }
+
+    const delay = Math.max(0, new Date(record.expiresAt).getTime() - Date.now());
+    const timer = setTimeout(async () => {
+      this.#blindTimers.delete(key);
+      await this.#db.collection('mod_blinds').deleteOne({ guildId: record.guildId, userId: record.userId });
+
+      const blindRoleId = process.env.BLIND_ROLE_ID?.trim();
+      if (!blindRoleId) return;
+
+      const guild = await client.guilds.fetch(record.guildId).catch(() => null);
+      if (!guild) return;
+
+      const member = await guild.members.fetch(record.userId).catch(() => null);
+      if (!member || !member.roles.cache.has(blindRoleId)) return;
+
+      await member.roles.remove(blindRoleId, 'Temporary flashbang blindness expired').catch(() => {});
+    }, delay);
+
+    this.#blindTimers.set(key, timer);
   }
 
   async #resolveModLogChannel(guild) {

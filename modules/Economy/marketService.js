@@ -199,6 +199,19 @@ export class MarketService {
     };
   }
 
+  async #isModeratorTarget(client, guildId, targetId) {
+    const modRoleId = process.env.MODERATOR_ROLE_ID?.trim();
+    if (!modRoleId || !client) return false;
+
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return false;
+
+    const targetMember = await guild.members.fetch(targetId).catch(() => null);
+    if (!targetMember) return false;
+
+    return targetMember.roles.cache.has(modRoleId);
+  }
+
   async useWeapon(client, guildId, attackerId, targetId, weaponKey, statChoice = null) {
     if (attackerId === targetId) {
       return { ok: false, reason: 'You cannot target yourself with a weapon.' };
@@ -212,6 +225,14 @@ export class MarketService {
     const updated = res && 'value' in res ? res.value : res;
     if (!updated) {
       return { ok: false, reason: 'You do not own that weapon.' };
+    }
+
+    // Moderator immunity: item is consumed, no debuff/damage is applied
+    if (await this.#isModeratorTarget(client, guildId, targetId)) {
+      return {
+        ok: true,
+        publicMsg: 'Hmm, the item worked but the person seems immune. Unfortunate of you.',
+      };
     }
 
     const { perks: attackerPerks } = await this.#profileService.getMemberPerks(guildId, attackerId);

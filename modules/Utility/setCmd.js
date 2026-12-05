@@ -152,6 +152,17 @@ export class SetCommand {
 
     const rawName = interaction.options.getString('name', true);
     const preset = interaction.options.getString('preset', true);
+
+    if (
+      preset === 'admin' &&
+      !interaction.member.permissions.has(PermissionFlagsBits.Administrator) &&
+      !interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)
+    ) {
+      return interaction.reply({
+        content: 'Creating an **Admin** channel requires the `Administrator` or `Manage Server` permission.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
     const category = interaction.options.getChannel('category');
     const modRoleId = process.env.MODERATOR_ROLE_ID;
 

@@ -80,13 +80,22 @@ export class MarketService {
     }
 
     const cleanKey = item.id.replace(/^weapon_/, '');
-    await this.#db.collection('profiles').updateOne(
-      { guildId, userId },
-      {
-        $inc: { [`inventory.${cleanKey}`]: 1 },
-        $set: { updatedAt: new Date() },
-      }
-    );
+    try {
+      await this.#db.collection('profiles').updateOne(
+        { guildId, userId },
+        {
+          $inc: { [`inventory.${cleanKey}`]: 1 },
+          $set: { updatedAt: new Date() },
+        }
+      );
+    } catch (err) {
+      await this.#db.collection('market_rotations').updateOne(
+        { _id: guildId, 'items.id': itemId },
+        { $inc: { 'items.$.stockLeft': 1 } }
+      ).catch(() => {});
+      await this.#profileService.addCurrency(guildId, userId, item.price, false).catch(() => {});
+      throw err;
+    }
 
     return { ok: true, item, newWallet: spent.profile.wallet };
   }

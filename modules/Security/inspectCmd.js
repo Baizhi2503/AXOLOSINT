@@ -120,10 +120,19 @@ export class InspectCommand {
         false
       );
 
+      const safeCodeBlock = (lines, maxLen = 1000) => {
+        const sanitized = lines.map((l) => String(l).replace(/```/g, '`\u200b``'));
+        let body = sanitized.join('\n');
+        if (body.length > maxLen) {
+          body = `${body.slice(0, maxLen - 4)}\n...`;
+        }
+        return `\`\`\`\n${body}\n\`\`\``;
+      };
+
       if (data.suspicious_strings?.length) {
         embed.addField(
           `Flagged Strings (${data.suspicious_strings.length})`,
-          `\`\`\`\n${data.suspicious_strings.join('\n')}\n\`\`\``,
+          safeCodeBlock(data.suspicious_strings),
           false
         );
       }
@@ -131,7 +140,7 @@ export class InspectCommand {
       if (data.strings_sample?.length) {
         embed.addField(
           `Extracted Printable Strings (${data.strings_total} total)`,
-          `\`\`\`\n${data.strings_sample.join('\n')}\n\`\`\``,
+          safeCodeBlock(data.strings_sample),
           false
         );
       } else {

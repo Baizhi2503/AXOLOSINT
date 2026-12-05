@@ -87,5 +87,15 @@ class AxolosBot {
   }
 }
 
+const REQUIRED_ENV = ['DISCORD_TOKEN', 'CLIENT_ID', 'MONGO_URI'];
+const missingEnv = REQUIRED_ENV.filter((k) => !process.env[k]?.trim());
+if (missingEnv.length > 0) {
+  console.error(`[Core] Missing required environment variable(s): ${missingEnv.join(', ')}`);
+  process.exit(1);
+}
+
 const bot = new AxolosBot();
-bot.start();
+bot.start().catch((err) => {
+  console.error('[Core] Fatal startup error:', err);
+  process.exit(1);
+});

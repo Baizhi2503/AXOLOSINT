@@ -6,9 +6,9 @@ const CIPHER_PREFIX = 'AXO-';
 export class ReferralCrypto {
   #key;
 
-  constructor(secret = process.env.REFERRAL_SECRET || process.env.DISCORD_TOKEN) {
+  constructor(secret = process.env.REFERRAL_SECRET) {
     if (!secret) {
-      throw new Error('[ReferralCrypto] Missing REFERRAL_SECRET or DISCORD_TOKEN.');
+      throw new Error('[ReferralCrypto] Missing required REFERRAL_SECRET environment variable.');
     }
     this.#key = crypto.scryptSync(secret, 'axolosint-referral-gatehouse-v2', 32);
   }

@@ -4,8 +4,8 @@ import { ModuleManager } from './module.js';
 import { CommandManager } from './command.js';
 import { DatabaseManager } from './database.js';
 import { PolyglotBridge } from './bridge.js';
-import { StatLogger } from '../modules/Profile/statLogger.js';
-import { ProfileService } from '../modules/Profile/profileService.js';
+import { StatLogger } from '../modules/RPG/Profile/statLogger.js';
+import { ProfileService } from '../modules/RPG/Profile/profileService.js';
 
 class AxolosBot {
   #client;

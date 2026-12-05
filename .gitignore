@@ -34,3 +34,17 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Other secret-prone files
+.npmrc
+*.pem
+*.key
+*.p12
+.env*.local
+
+# Logs and build output
+*.log
+logs/
+dist/
+build/
+coverage/

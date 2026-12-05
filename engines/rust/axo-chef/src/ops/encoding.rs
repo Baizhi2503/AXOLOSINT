@@ -1,10 +1,13 @@
-use crate::common::OpResult;
+use crate::common::{OpResult, MAX_OUTPUT_BYTES};
 use base64::{engine::general_purpose, Engine as _};
 use data_encoding::BASE32;
 
 pub fn handle(op: &str, input_bytes: &[u8]) -> Option<OpResult> {
     match op {
         "to_base64" => {
+            if (input_bytes.len() * 4) / 3 > MAX_OUTPUT_BYTES {
+                return Some(Err("Input too large for Base64 output (exceeds 1 MB cap).".to_string()));
+            }
             let enc = general_purpose::STANDARD.encode(input_bytes);
             Some(Ok(("To Base64".to_string(), enc.into_bytes(), None)))
         }
@@ -13,10 +16,16 @@ pub fn handle(op: &str, input_bytes: &[u8]) -> Option<OpResult> {
             Some(Ok(("To Base32".to_string(), enc.into_bytes(), None)))
         }
         "to_hex" => {
+            if input_bytes.len() > MAX_OUTPUT_BYTES / 2 {
+                return Some(Err("Input too large for Hex output (exceeds 1 MB cap).".to_string()));
+            }
             let enc = hex::encode(input_bytes);
             Some(Ok(("To Hex".to_string(), enc.into_bytes(), None)))
         }
         "to_binary" => {
+            if input_bytes.len() > MAX_OUTPUT_BYTES / 9 {
+                return Some(Err("Input too large for Binary output (exceeds 1 MB cap).".to_string()));
+            }
             let out = input_bytes
                 .iter()
                 .map(|b| format!("{:08b}", b))
@@ -25,6 +34,9 @@ pub fn handle(op: &str, input_bytes: &[u8]) -> Option<OpResult> {
             Some(Ok(("To Binary".to_string(), out.into_bytes(), None)))
         }
         "b64url_encode" => {
+            if (input_bytes.len() * 4) / 3 > MAX_OUTPUT_BYTES {
+                return Some(Err("Input too large for Base64URL output (exceeds 1 MB cap).".to_string()));
+            }
             let enc = general_purpose::URL_SAFE_NO_PAD.encode(input_bytes);
             Some(Ok(("To Base64URL".to_string(), enc.into_bytes(), None)))
         }

@@ -1,6 +1,7 @@
 use crate::common::OpResult;
 use regex::Regex;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 pub fn handle(op: &str, input_bytes: &[u8]) -> Option<OpResult> {
     let input_str = String::from_utf8_lossy(input_bytes);
@@ -32,8 +33,10 @@ pub fn handle(op: &str, input_bytes: &[u8]) -> Option<OpResult> {
             Some(Ok(("Unescape String".to_string(), out.into_bytes(), None)))
         }
         "strip_tags" => {
-            let tag_re = Regex::new(r"<[^>]+>").unwrap();
-            let ansi_re = Regex::new(r"\x1b\[[0-9;]*[A-Za-z]").unwrap();
+            static TAG_RE: OnceLock<Regex> = OnceLock::new();
+            static ANSI_RE: OnceLock<Regex> = OnceLock::new();
+            let tag_re = TAG_RE.get_or_init(|| Regex::new(r"<[^>]+>").unwrap());
+            let ansi_re = ANSI_RE.get_or_init(|| Regex::new(r"\x1b\[[0-9;]*[A-Za-z]").unwrap());
             let no_ansi = ansi_re.replace_all(&input_str, "");
             let clean = tag_re.replace_all(&no_ansi, "").into_owned();
             Some(Ok(("Strip HTML/ANSI".to_string(), clean.into_bytes(), None)))

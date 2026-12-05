@@ -1,14 +1,22 @@
 use crate::common::OpResult;
 use regex::Regex;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 fn extract_iocs_filtered(text: &str, kind: &str) -> (Vec<u8>, String) {
-    let url_re = Regex::new(r#"https?://[^\s"'<>\]\)]+"#).unwrap();
-    let ip_re = Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap();
-    let domain_re = Regex::new(r"\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,12}\b").unwrap();
-    let sha256_re = Regex::new(r"\b[a-fA-F0-9]{64}\b").unwrap();
-    let md5_re = Regex::new(r"\b[a-fA-F0-9]{32}\b").unwrap();
-    let email_re = Regex::new(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b").unwrap();
+    static URL_RE: OnceLock<Regex> = OnceLock::new();
+    static IP_RE: OnceLock<Regex> = OnceLock::new();
+    static DOMAIN_RE: OnceLock<Regex> = OnceLock::new();
+    static SHA256_RE: OnceLock<Regex> = OnceLock::new();
+    static MD5_RE: OnceLock<Regex> = OnceLock::new();
+    static EMAIL_RE: OnceLock<Regex> = OnceLock::new();
+
+    let url_re = URL_RE.get_or_init(|| Regex::new(r#"https?://[^\s"'<>\]\)]+"#).unwrap());
+    let ip_re = IP_RE.get_or_init(|| Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap());
+    let domain_re = DOMAIN_RE.get_or_init(|| Regex::new(r"\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,12}\b").unwrap());
+    let sha256_re = SHA256_RE.get_or_init(|| Regex::new(r"\b[a-fA-F0-9]{64}\b").unwrap());
+    let md5_re = MD5_RE.get_or_init(|| Regex::new(r"\b[a-fA-F0-9]{32}\b").unwrap());
+    let email_re = EMAIL_RE.get_or_init(|| Regex::new(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b").unwrap());
 
     let collect_unique = |re: &Regex| -> Vec<String> {
         let mut set = BTreeSet::new();

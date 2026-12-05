@@ -7,10 +7,10 @@ import { ReviveCommand } from './reviveCmd.js';
 export default class DeathModule extends BaseModule {
   #deathService;
 
-  constructor({ db }) {
+  constructor({ db, profileService = null }) {
     super('Death');
-    const profileService = new ProfileService(db);
-    this.#deathService = new DeathService(db, profileService);
+    const sharedProfile = profileService || new ProfileService(db);
+    this.#deathService = new DeathService(db, sharedProfile);
     this.commands.push(new ReviveCommand(db, this.#deathService));
   }
 

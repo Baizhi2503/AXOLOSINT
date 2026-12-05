@@ -91,7 +91,7 @@
       },
       {
         "name": "Weapons & Cyber Gear",
-        "value": "• **Mute Hammer:** Mutes a target for 1 minute.\n• **Russian Roulette Revolver:** 50% chance to kill your target; 50% chance to backfire and kill you.\n• **Stat Neutralizer:** Drains `5.0` points (scaled by Anger) from a chosen stat.\n• **EMP XP Jammer:** Blocks a target's Chat XP for 30 minutes.\n• **Wallet Packet Sniffer:** Steals `8%–15%` of a target's wallet.\n• **Revive Token:** Instant resurrection from Ghost status."
+        "value": "• **Mute Hammer:** Mutes a target for 1 minute.\n• **Neural Flashbang:** Blinds a target for 3 minutes (hides message history).\n• **Russian Roulette Revolver:** 50% chance to kill your target; 50% chance to backfire and kill you.\n• **Stat Neutralizer:** Drains `5.0` points (scaled by Anger) from a chosen stat.\n• **EMP XP Jammer:** Blocks a target's Chat XP for 30 minutes.\n• **Wallet Packet Sniffer:** Steals `8%–15%` of a target's wallet.\n• **Revive Token:** Instant resurrection from Ghost status."
       },
       {
         "name": "Mystery Boxes (4 Tiers)",
@@ -179,7 +179,7 @@
       },
       {
         "name": "Vitals & Taste-Profile Stat Boosts",
-        "value": "Completing any Cafe order restores **`+5%` Health** and **`+5%` Stamina**, plus grants **+1 to +3 integer stat boosts** based on item taste profiles (desserts/sweet → Joy/Charm, spicy/coffee → Intellect/Anger, teas/coolers → Kindness)."
+        "value": "Completing a Cafe order has a **20% chance** to restore **`+5%` Health** and **`+5%` Stamina**, plus grant **+1 to +3 integer stat boosts** based on item taste profiles (desserts/sweet → Joy/Charm, spicy/coffee → Intellect/Anger, teas/coolers → Kindness)."
       },
       {
         "name": "Charm Discounts",

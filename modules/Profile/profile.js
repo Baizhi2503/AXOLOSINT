@@ -11,10 +11,10 @@ export default class ProfileModule extends BaseModule {
   #analyzerPool;
   #statLogger;
 
-  constructor({ db }) {
+  constructor({ db, profileService = null, statLogger = null }) {
     super('Profile');
-    this.#statLogger = new StatLogger();
-    this.#profileService = new ProfileService(db, this.#statLogger);
+    this.#statLogger = statLogger || new StatLogger();
+    this.#profileService = profileService || new ProfileService(db, this.#statLogger);
     this.#analyzerPool = new StatAnalyzerPool(this.#profileService, 2);
     this.commands.push(
       new ProfileCommand(this.#profileService),

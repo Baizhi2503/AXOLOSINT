@@ -37,6 +37,41 @@ export class StatAnalyzerPool {
     this.#poolSize = poolSize;
     this.#spawnWorkers();
     this.#flushTimer = setInterval(() => this.#flushQueue(), BATCH_FLUSH_MS);
+    this.#pruneTimer = setInterval(() => this.#pruneMaps(), 5 * 60 * 1000);
+  }
+
+  #pruneTimer;
+  #stopped = false;
+
+  #pruneMaps() {
+    const now = Date.now();
+    for (const [k, ts] of this.#userCooldowns) {
+      if (now - ts > USER_COOLDOWN_MS * 2) this.#userCooldowns.delete(k);
+    }
+    for (const [k, fp] of this.#recentFingerprints) {
+      if (now - fp.ts > 5 * 60 * 1000) this.#recentFingerprints.delete(k);
+    }
+    for (const [k, state] of this.#spamStrikes) {
+      if (now - state.windowStart > SPAM_WINDOW_MS && state.mutedUntil <= now) {
+        this.#spamStrikes.delete(k);
+      }
+    }
+    for (const [k, phrases] of this.#phraseHistory) {
+      for (const [pat, ts] of phrases) {
+        if (now - ts >= PHRASE_REPEAT_COOLDOWN_MS) phrases.delete(pat);
+      }
+      if (phrases.size === 0) this.#phraseHistory.delete(k);
+    }
+  }
+
+  destroy() {
+    this.#stopped = true;
+    clearInterval(this.#flushTimer);
+    clearInterval(this.#pruneTimer);
+    for (const w of this.#workers) {
+      if (w && !w.killed) w.kill();
+    }
+    this.#workers = [];
   }
 
   attachClient(client) {
@@ -69,6 +104,12 @@ export class StatAnalyzerPool {
       windowsHide: true,
     });
 
+    child.stderr.on('data', () => {});
+    child.stdin.on('error', () => {});
+    child.on('error', (err) => {
+      console.error(`[StatAnalyzerPool] Worker ${slot} error:`, err.message);
+    });
+
     const rl = readline.createInterface({ input: child.stdout });
     rl.on('line', (line) => {
       try {
@@ -86,7 +127,9 @@ export class StatAnalyzerPool {
 
     child.on('exit', () => {
       rl.close();
-      setTimeout(() => this.#startSingleWorker(slot, binaryPath, phrasesPath), 2000);
+      if (!this.#stopped) {
+        setTimeout(() => this.#startSingleWorker(slot, binaryPath, phrasesPath), 2000);
+      }
     });
 
     this.#workers[slot] = child;
@@ -249,7 +292,6 @@ export class StatAnalyzerPool {
     const prevFp = this.#recentFingerprints.get(userKey);
 
     if (prevFp && prevFp.hash === fingerprint && now - prevFp.ts < 5 * 60 * 1000) {
-      this.#recordSpamStrike(message.guildId, message.author.id, ['duplicate message'], [], now);
       return;
     }
     this.#recentFingerprints.set(userKey, { hash: fingerprint, ts: now });

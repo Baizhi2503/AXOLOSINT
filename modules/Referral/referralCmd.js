@@ -387,7 +387,14 @@ export class ReferralCommand {
       });
     }
 
-   const deleteRes = await this.#db
+    const mainGuild = await interaction.client.guilds.fetch(verified.guildId).catch(() => null);
+    if (!mainGuild) {
+      return interaction.editReply({
+        content: '❌ Could not connect to the main server. Please contact staff.',
+      });
+    }
+
+    const deleteRes = await this.#db
       .collection('referral_ciphers')
       .findOneAndDelete({ _id: verified.cipherHash });
 
@@ -399,13 +406,6 @@ export class ReferralCommand {
       });
     }
 
-    const mainGuild = await interaction.client.guilds.fetch(verified.guildId).catch(() => null);
-    if (!mainGuild) {
-      return interaction.editReply({
-        content: '❌ Could not connect to the main server. Please contact staff.',
-      });
-    }
-
     const invite = await this.#createSingleUseInvite(
       mainGuild,
       process.env.REFERRAL_INVITE_CHANNEL_ID || process.env.WELCOME_CHANNEL_ID || null,
@@ -414,6 +414,7 @@ export class ReferralCommand {
     ).catch(() => null);
 
     if (!invite) {
+      await this.#db.collection('referral_ciphers').insertOne(burnedRecord).catch(() => {});
       return interaction.editReply({
         content: '❌ Cipher verified, but AXO could not generate a main server invite link. Please notify staff.',
       });

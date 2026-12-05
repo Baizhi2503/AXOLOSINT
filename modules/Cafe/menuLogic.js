@@ -45,8 +45,8 @@ export const createMenuEmbed = (category, page) => {
   let menuString = '';
   pageItems.forEach((item, index) => {
     const priceString = item.prices
-      ? `[S: $${Number(item.prices.S).toFixed(2)} | M: $${Number(item.prices.M).toFixed(2)} | L: $${Number(item.prices.L).toFixed(2)}]`
-      : `$${Number(item.price).toFixed(2)}`;
+      ? `[S: AX$${Number(item.prices.S).toFixed(2)} | M: AX$${Number(item.prices.M).toFixed(2)} | L: AX$${Number(item.prices.L).toFixed(2)}]`
+      : `AX$${Number(item.price).toFixed(2)}`;
 
     const extraInfo = item.member ? `*${item.items}*\n_${item.desc}_` : `*${item.desc}*`;
     menuString += `\`${start + index + 1}.\` **${item.name}** — ${priceString}\n${extraInfo}\n\n`;

@@ -3,6 +3,7 @@ import json
 import re
 import socket
 import sys
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 from datetime import datetime
 
 import dns.resolver
@@ -151,17 +152,28 @@ def main() -> None:
         emit(False, error=f"Invalid domain or IPv4/IPv6 format: '{target}'")
         return
 
-    dns_records = resolve_dns(target)
-    primary_ip = dns_records["A"][0] if dns_records.get("A") else None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        dns_future = pool.submit(resolve_dns, target)
+        whois_future = pool.submit(fetch_whois, target)
 
-    if not primary_ip:
+        dns_records = dns_future.result()
+        primary_ip = dns_records["A"][0] if dns_records.get("A") else None
+
+        if not primary_ip:
+            try:
+                primary_ip = socket.gethostbyname(target)
+            except Exception:
+                primary_ip = None
+
+        ip_future = pool.submit(fetch_ip_intel, primary_ip) if primary_ip else None
+        ip_intel = ip_future.result() if ip_future else {"error": "No A record found"}
+
         try:
-            primary_ip = socket.gethostbyname(target)
-        except Exception:
-            primary_ip = None
-
-    ip_intel = fetch_ip_intel(primary_ip) if primary_ip else {"error": "No A record found"}
-    whois_info = fetch_whois(target)
+            whois_info = whois_future.result(timeout=5.0)
+        except FuturesTimeout:
+            whois_info = {"error": "WHOIS lookup timed out"}
+        except Exception as exc:
+            whois_info = {"error": str(exc)}
 
     emit(
         True,

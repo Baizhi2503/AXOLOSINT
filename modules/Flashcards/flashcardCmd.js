@@ -537,7 +537,16 @@ export class FlashcardCommand {
       })
     );
 
-    return { embeds: [embed], components: [row] };
+    const navRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`flashcard:back_modules:${session.id}`)
+        .setLabel('Abort Quiz')
+        .setEmoji('↩️')
+        .setStyle(ButtonStyle.Secondary),
+      this.#finishButton(session.id)
+    );
+
+    return { embeds: [embed], components: [row, navRow] };
   }
 
   async #buildResultsView(session, client = null) {
@@ -610,7 +619,16 @@ export class FlashcardCommand {
       this.#finishButton(session.id)
     );
 
-    return { embeds: [embed], components: [row] };
+    const navRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`flashcard:back_modules:${session.id}`)
+        .setLabel('Abort Quiz')
+        .setEmoji('↩️')
+        .setStyle(ButtonStyle.Secondary),
+      this.#finishButton(session.id)
+    );
+
+    return { embeds: [embed], components: [row, navRow] };
   }
 }
 

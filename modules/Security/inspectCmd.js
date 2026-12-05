@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { BaseEmbed } from '../../core/embed.js';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -37,7 +37,7 @@ export class InspectCommand {
     if (!attachment && !hexInput) {
       await interaction.reply({
         content: 'Attach a `file` or provide a `hex` byte string to inspect.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -45,7 +45,7 @@ export class InspectCommand {
     if (attachment && attachment.size > MAX_ATTACHMENT_BYTES) {
       await interaction.reply({
         content: 'File exceeds the **10 MB** static analysis limit.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -58,7 +58,7 @@ export class InspectCommand {
       let payload = {};
 
       if (attachment) {
-        const res = await fetch(attachment.url);
+        const res = await fetch(attachment.url, { signal: AbortSignal.timeout(8000) });
         if (!res.ok) {
           throw new Error(`Failed to download attachment from Discord (HTTP ${res.status})`);
         }

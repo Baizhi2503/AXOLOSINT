@@ -169,6 +169,8 @@ export class PolyglotBridge {
         }
       });
 
+      child.stdin.on('error', () => {});
+
       try {
         child.stdin.write(JSON.stringify(payload));
         child.stdin.end();

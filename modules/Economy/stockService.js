@@ -151,8 +151,7 @@ export class StockService {
     }
 
     const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
-    const discountFactor = 1 - perks.stockEdgePct / 100;
-    const totalCost = round1(stock.price * qty * discountFactor);
+    const totalCost = round1(stock.price * qty);
 
     const spent = await this.#profileService.spendCurrency(guildId, userId, totalCost);
     if (!spent.ok) {
@@ -207,9 +206,10 @@ export class StockService {
     }
 
     const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
-    const bonusFactor = 1 + perks.stockEdgePct / 100;
-    const payout = round1(stock.price * qty * bonusFactor);
-    const afterWallet = await this.#profileService.addCurrency(guildId, userId, payout, true);
+    // 5% market spread reduced by Intellect edge (never exceeds 1.0x to prevent same-tick arbitrage)
+    const sellFactor = Math.min(1.0, 0.95 + (perks.stockEdgePct / 100) * 0.25);
+    const payout = round1(stock.price * qty * sellFactor);
+    const afterWallet = await this.#profileService.addCurrency(guildId, userId, payout, false);
 
     return {
       ok: true,

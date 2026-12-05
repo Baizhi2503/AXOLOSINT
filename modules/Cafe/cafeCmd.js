@@ -116,6 +116,16 @@ export class CafeCommand {
   async execute(interaction) {
     const customer = interaction.options.getUser('customer') || interaction.user;
 
+    if (customer.id !== interaction.user.id) {
+      const modRoleId = process.env.MODERATOR_ROLE_ID;
+      if (!modRoleId || !interaction.member?.roles?.cache?.has(modRoleId)) {
+        return interaction.reply({
+          content: 'Only moderators can open a Cafe ticket on behalf of another member.',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+    }
+
     if (this.#countUserOrders(customer.id) >= MAX_ACTIVE_ORDERS_PER_USER) {
       return interaction.reply({
         content: `⚠️ **${customer.username}** already has **${MAX_ACTIVE_ORDERS_PER_USER}** active tickets open! Finish or cancel an existing order first.`,
@@ -321,19 +331,22 @@ export class CafeCommand {
         session.items
       );
 
-      await interaction
-        .editReply(
-          this.#withCounter(
-            {
-              content: `✅ **<@${session.customer.id}>, Ticket #${orderId} is ready and has been served!**`,
-              embeds: [finalEmbed],
-              components: [],
-            },
-            `Ticket #${orderId} Served!`,
-            `Enjoy your treat, ${session.displayName} ^^`
+      const targetMsg = session.terminalMsg || interaction.message;
+      if (targetMsg) {
+        await targetMsg
+          .edit(
+            this.#withCounter(
+              {
+                content: `✅ **<@${session.customer.id}>, Ticket #${orderId} is ready and has been served!**`,
+                embeds: [finalEmbed],
+                components: [],
+              },
+              `Ticket #${orderId} Served!`,
+              `Enjoy your treat, ${session.displayName} ^^`
+            )
           )
-        )
-        .catch(() => {});
+          .catch(() => {});
+      }
 
       this.#destroySession(orderId);
     }, totalWaitMs);

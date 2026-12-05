@@ -4,6 +4,8 @@ import { ModuleManager } from './module.js';
 import { CommandManager } from './command.js';
 import { DatabaseManager } from './database.js';
 import { PolyglotBridge } from './bridge.js';
+import { StatLogger } from '../modules/Profile/statLogger.js';
+import { ProfileService } from '../modules/Profile/profileService.js';
 
 class AxolosBot {
   #client;
@@ -35,8 +37,13 @@ class AxolosBot {
 
   async start() {
     const db = await this.#dbManager.connect();
+    const statLogger = new StatLogger();
+    const profileService = new ProfileService(db, statLogger);
+    statLogger.attachClient(this.#client);
+    profileService.attachClient(this.#client);
+    this.#client.profileService = profileService;
 
-    await this.#moduleManager.loadAll({ db, publicDb: db }, this.#bridge);
+    await this.#moduleManager.loadAll({ db, publicDb: db, profileService, statLogger }, this.#bridge);
 
     const commands = this.#moduleManager.getAllCommands();
     this.#commandManager.registerMany(commands);
@@ -64,6 +71,19 @@ class AxolosBot {
     );
 
     await this.#client.login(process.env.DISCORD_TOKEN);
+
+    const shutdown = async () => {
+      console.log('[Core] Shutting down gracefully...');
+      await profileService.flushWrites().catch(() => {});
+      await statLogger.flush().catch(() => {});
+      profileService.destroy();
+      statLogger.destroy();
+      await this.#dbManager.close().catch(() => {});
+      this.#client.destroy();
+      process.exit(0);
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
   }
 }
 

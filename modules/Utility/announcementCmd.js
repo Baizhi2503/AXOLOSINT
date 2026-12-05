@@ -121,13 +121,18 @@ export class AnnouncementCommand {
 
       const sentMsg = await targetChannel.send(payload);
 
+      let reactionNote = '';
       if (isPoll) {
-        await sentMsg.react('👍');
-        await sentMsg.react('👎');
+        try {
+          await sentMsg.react('👍');
+          await sentMsg.react('👎');
+        } catch {
+          reactionNote = ' *(Note: could not add poll reactions — check `AddReactions` permission)*';
+        }
       }
 
       await interaction.editReply({
-        content: `✅ Announcement posted in ${targetChannel} — [Jump to Message](${sentMsg.url})`,
+        content: `✅ Announcement posted in ${targetChannel} — [Jump to Message](${sentMsg.url})${reactionNote}`,
       });
     } catch (err) {
       console.error('[Utility] Failed posting announcement:', err);

@@ -181,13 +181,18 @@ export class MarketService {
       };
     }
 
+    const now = Date.now();
     const buffEntry = {
       type: meta.effectType,
       multiplier: effectiveMult,
       label: `${meta.name} (${effectiveMult}x)`,
-      expiresAt: Date.now() + meta.durationMs,
+      expiresAt: now + meta.durationMs,
     };
 
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId },
+      { $pull: { activeBuffs: { expiresAt: { $lte: now } } } }
+    );
     await this.#db.collection('profiles').updateOne(
       { guildId, userId },
       { $push: { activeBuffs: buffEntry } }
@@ -239,14 +244,24 @@ export class MarketService {
 
     if (weaponKey === 'mute_hammer') {
       const durationMs = Math.round(60_000 * attackerPerks.damageMultiplier);
-      if (client.moderationAction) {
-        await client.moderationAction.applySystemMute(
-          client,
-          guildId,
-          targetId,
-          durationMs,
-          `Bonked by <@${attackerId}> using a Mute Hammer`
+      const applied = client.moderationAction
+        ? await client.moderationAction.applySystemMute(
+            client,
+            guildId,
+            targetId,
+            durationMs,
+            `Bonked by <@${attackerId}> using a Mute Hammer`
+          )
+        : false;
+      if (!applied) {
+        await this.#db.collection('profiles').updateOne(
+          { guildId, userId: attackerId },
+          { $inc: { [`inventory.${weaponKey}`]: 1 } }
         );
+        return {
+          ok: false,
+          reason: 'Could not mute that target (verify `MUTE_ROLE_ID` is configured below AXO\'s role).',
+        };
       }
       const secs = Math.round(durationMs / 1000);
       return {
@@ -338,6 +353,12 @@ export class MarketService {
     }
 
     if (weaponKey === 'emp_jammer') {
+      await this.#profileService.getOrCreateProfile(guildId, targetId);
+      const now = Date.now();
+      await this.#db.collection('profiles').updateOne(
+        { guildId, userId: targetId },
+        { $pull: { activeBuffs: { expiresAt: { $lte: now } } } }
+      );
       await this.#db.collection('profiles').updateOne(
         { guildId, userId: targetId },
         {
@@ -346,7 +367,7 @@ export class MarketService {
               type: 'chat_xp',
               multiplier: 0,
               label: 'EMP XP Jammer',
-              expiresAt: Date.now() + 30 * 60 * 1000,
+              expiresAt: now + 30 * 60 * 1000,
             },
           },
         }
@@ -368,8 +389,14 @@ export class MarketService {
         };
       }
 
-      await this.#profileService.spendCurrency(guildId, targetId, stolen);
-      await this.#profileService.addCurrency(guildId, attackerId, stolen, true);
+      const spent = await this.#profileService.spendCurrency(guildId, targetId, stolen);
+      if (!spent.ok) {
+        return {
+          ok: true,
+          publicMsg: `🕵️ <@${attackerId}> ran a **Packet Sniffer** on <@${targetId}>, but their wallet was empty (**AX$0**)!`,
+        };
+      }
+      await this.#profileService.addCurrency(guildId, attackerId, stolen, false);
       return {
         ok: true,
         publicMsg: `🕵️ <@${attackerId}> sniffed **${formatAXPlain(stolen)}** straight out of <@${targetId}>'s wallet!`,

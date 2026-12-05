@@ -14,6 +14,7 @@ import {
 import { BaseEmbed } from '../../core/embed.js';
 import { EMOJIS, formatAX, formatAXPlain } from '../../core/emojis.js';
 import { CARD_THEMES, IdCardRenderer } from './idCardRenderer.js';
+import { DEFAULT_CUSTOMIZATION } from './profileService.js';
 import { computeOperatorPerks } from './statPerks.js';
 
 const LB_CATEGORIES = {
@@ -486,11 +487,11 @@ export class ProfileCommand {
     const bestFriend = interaction.fields.getTextInputValue('bestFriend').trim();
 
     await this.#profileService.updateCustomization(interaction.guild.id, targetUserId, {
-      likes: likes || undefined,
-      dislikes: dislikes || undefined,
-      dreamRole: dreamRole || undefined,
-      quote: quote || undefined,
-      bestFriend: bestFriend || undefined,
+      likes: likes || DEFAULT_CUSTOMIZATION.likes,
+      dislikes: dislikes || DEFAULT_CUSTOMIZATION.dislikes,
+      dreamRole: dreamRole || DEFAULT_CUSTOMIZATION.dreamRole,
+      quote: quote || DEFAULT_CUSTOMIZATION.quote,
+      bestFriend: bestFriend || DEFAULT_CUSTOMIZATION.bestFriend,
     });
 
     await interaction.editReply({

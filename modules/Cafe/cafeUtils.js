@@ -2,7 +2,7 @@ export const calculatePrepTime = (orderItems) => {
   let baseTime = 0;
   for (const item of orderItems) {
     const cat = item.category || '';
-    if (cat.includes('signature')) baseTime += 10;
+    if (cat === 'sig' || cat.includes('signature')) baseTime += 10;
     else if (cat.includes('fancy')) baseTime += 15;
     else if (cat.includes('coolers') || cat.includes('shakes')) baseTime += 10;
     else if (cat.includes('snacks')) baseTime += 30;

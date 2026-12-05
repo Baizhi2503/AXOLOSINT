@@ -12,18 +12,18 @@ export default class EconomyModule extends BaseModule {
   #loginBonusService;
   #stockService;
 
-  constructor({ db }) {
+  constructor({ db, profileService = null }) {
     super('Economy');
-    const profileService = new ProfileService(db);
-    this.#loginBonusService = new LoginBonusService(db, profileService);
-    this.#stockService = new StockService(db, profileService);
-    const marketService = new MarketService(db, profileService);
+    const sharedProfile = profileService || new ProfileService(db);
+    this.#loginBonusService = new LoginBonusService(db, sharedProfile);
+    this.#stockService = new StockService(db, sharedProfile);
+    const marketService = new MarketService(db, sharedProfile);
 
     this.commands.push(
-      new StocksCommand(this.#stockService, profileService),
-      new MarketCommand(marketService, profileService),
-      new InventoryCommand(marketService, profileService),
-      new WalletCommand(profileService, this.#stockService)
+      new StocksCommand(this.#stockService, sharedProfile),
+      new MarketCommand(marketService, sharedProfile),
+      new InventoryCommand(marketService, sharedProfile),
+      new WalletCommand(sharedProfile, this.#stockService)
     );
   }
 

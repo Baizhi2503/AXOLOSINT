@@ -248,6 +248,12 @@ fn main() {
     };
 
     let (bytes, target_name) = if let Some(ref path_str) = req.file_path {
+        if let Ok(meta) = fs::metadata(path_str) {
+            if meta.len() > 15 * 1024 * 1024 {
+                emit(false, None, Some("Payload exceeds 15 MB inspection limit.".to_string()));
+                return;
+            }
+        }
         let data = match fs::read(path_str) {
             Ok(d) => d,
             Err(e) => {

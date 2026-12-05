@@ -61,7 +61,7 @@ export class ReviveCommand {
 
   async handleButton(interaction) {
     const [, action, guildId, targetUserId] = interaction.customId.split(':');
-    if (action !== 'revive') return;
+    if (action !== 'revive' && action !== 'use') return;
 
     if (interaction.user.id !== targetUserId) {
       return interaction.reply({

@@ -33,6 +33,7 @@ export class ProfileService {
   #leaderboardCache = new Map();
   #flushInterval;
   #lastTopRoleSync = new Map();
+  #profileLocks = new Map();
 
   constructor(db, statLogger = null) {
     this.#db = db;
@@ -82,6 +83,19 @@ export class ProfileService {
   }
 
   async getOrCreateProfile(guildId, userId) {
+    const lockKey = `${guildId}:${userId}`;
+    if (this.#profileLocks.has(lockKey)) {
+      return this.#profileLocks.get(lockKey);
+    }
+
+    const promise = this.#getOrCreateProfileInternal(guildId, userId).finally(() => {
+      this.#profileLocks.delete(lockKey);
+    });
+    this.#profileLocks.set(lockKey, promise);
+    return promise;
+  }
+
+  async #getOrCreateProfileInternal(guildId, userId) {
     const col = this.#db.collection('profiles');
     const existing = await col.findOne({ guildId, userId });
 

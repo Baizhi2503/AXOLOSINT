@@ -24,6 +24,11 @@ export class LoginBonusService {
     const now = Date.now();
     if ((this.#recentChecks.get(userKey) || 0) + 60_000 > now) return;
     this.#recentChecks.set(userKey, now);
+    if (this.#recentChecks.size > 2000) {
+      for (const [k, ts] of this.#recentChecks) {
+        if (now - ts >= 60_000) this.#recentChecks.delete(k);
+      }
+    }
 
     const profile = await this.#profileService.getOrCreateProfile(message.guildId, message.author.id);
     const loginBonuses = profile.loginBonuses || {};

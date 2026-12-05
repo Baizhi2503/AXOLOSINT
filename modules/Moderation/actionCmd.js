@@ -194,8 +194,13 @@ export class ActionCommand {
       clearTimeout(this.#blindTimers.get(key));
     }
 
+    const MAX_TIMEOUT_MS = 2_147_483_647;
     const delay = Math.max(0, new Date(record.expiresAt).getTime() - Date.now());
     const timer = setTimeout(async () => {
+      if (new Date(record.expiresAt).getTime() > Date.now() + 1000) {
+        this.#scheduleUnblind(client, record);
+        return;
+      }
       this.#blindTimers.delete(key);
       await this.#db.collection('mod_blinds').deleteOne({ guildId: record.guildId, userId: record.userId });
 
@@ -209,7 +214,7 @@ export class ActionCommand {
       if (!member || !member.roles.cache.has(blindRoleId)) return;
 
       await member.roles.remove(blindRoleId, 'Temporary flashbang blindness expired').catch(() => {});
-    }, delay);
+    }, Math.min(delay, MAX_TIMEOUT_MS));
 
     this.#blindTimers.set(key, timer);
   }
@@ -241,8 +246,13 @@ export class ActionCommand {
       clearTimeout(this.#muteTimers.get(key));
     }
 
+    const MAX_TIMEOUT_MS = 2_147_483_647;
     const delay = Math.max(0, new Date(record.expiresAt).getTime() - Date.now());
     const timer = setTimeout(async () => {
+      if (new Date(record.expiresAt).getTime() > Date.now() + 1000) {
+        this.#scheduleUnmute(client, record);
+        return;
+      }
       this.#muteTimers.delete(key);
       await this.#db.collection('mod_mutes').deleteOne({ guildId: record.guildId, userId: record.userId });
 
@@ -274,7 +284,7 @@ export class ActionCommand {
         .build();
 
       await this.#sendModLog(guild, expiryEmbed);
-    }, delay);
+    }, Math.min(delay, MAX_TIMEOUT_MS));
 
     this.#muteTimers.set(key, timer);
   }
@@ -416,6 +426,11 @@ export class ActionCommand {
             this.#scheduleUnmute(interaction.client, record);
           } else {
             await this.#db.collection('mod_mutes').deleteOne({ guildId: guild.id, userId: targetId });
+            const timerKey = `${guild.id}:${targetId}`;
+            if (this.#muteTimers.has(timerKey)) {
+              clearTimeout(this.#muteTimers.get(timerKey));
+              this.#muteTimers.delete(timerKey);
+            }
           }
           break;
         }

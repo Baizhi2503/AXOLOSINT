@@ -366,11 +366,13 @@ export class IdCardRenderer extends BaseRenderer {
     });
     ctx.fillStyle = t.highlight;
     ctx.font = `700 11px ${IdCardRenderer.#BODY_FONT}`;
-    ctx.fillText(
-      `LV.${level || 1}  •  NET WORTH: AX$${nwFormatted}  •  JOINED ${joinedDate}`,
-      34 + roleW + 12,
-      midY + 23
-    );
+    const metaLine = `LV.${level || 1}  •  NET WORTH: AX$${nwFormatted}  •  JOINED ${joinedDate}`;
+    const metaX = 34 + roleW + 12;
+    const maxMetaW = W - metaX - 24;
+    if (ctx.measureText(metaLine).width > maxMetaW) {
+      ctx.font = `700 9.5px ${IdCardRenderer.#BODY_FONT}`;
+    }
+    ctx.fillText(metaLine, metaX, midY + 23, maxMetaW);
 
     const rawQuote = (customization?.quote || 'Exploring the digital frontier.').replace(/^["']+|["']+$/g, '');
     ctx.fillStyle = t.secondary;

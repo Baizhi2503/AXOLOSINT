@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -107,12 +108,20 @@ func emit(ok bool, data *ProbeResult, errMsg string) {
 	fmt.Println(string(out))
 }
 
+var cgnatCIDR = func() *net.IPNet {
+	_, cidr, _ := net.ParseCIDR("100.64.0.0/10")
+	return cidr
+}()
+
 func isPublicIP(ip net.IP) bool {
 	if ip == nil {
 		return false
 	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
+	if !ip.IsGlobalUnicast() || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() ||
 		ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return false
+	}
+	if cgnatCIDR != nil && cgnatCIDR.Contains(ip) {
 		return false
 	}
 	return true
@@ -123,7 +132,9 @@ func sanitizeTarget(raw string) string {
 	t = strings.TrimPrefix(t, "https://")
 	t = strings.TrimPrefix(t, "http://")
 	t = strings.Split(t, "/")[0]
-	t = strings.Split(t, ":")[0]
+	if strings.Count(t, ":") == 1 {
+		t = strings.Split(t, ":")[0]
+	}
 	return t
 }
 
@@ -183,12 +194,54 @@ func scanPortsConcurrent(ip string) []PortFinding {
 	return findings
 }
 
+func safeDialContext(timeout time.Duration) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: timeout}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := net.LookupIP(host)
+		if err != nil || len(ips) == 0 {
+			return nil, fmt.Errorf("DNS lookup failed for '%s'", host)
+		}
+		var chosen net.IP
+		for _, ip := range ips {
+			if !isPublicIP(ip) {
+				return nil, fmt.Errorf("blocked connection to non-public IP: %s", ip.String())
+			}
+			if chosen == nil && ip.To4() != nil {
+				chosen = ip
+			}
+		}
+		if chosen == nil {
+			chosen = ips[0]
+		}
+		return dialer.DialContext(ctx, network, net.JoinHostPort(chosen.String(), port))
+	}
+}
+
 func auditHeaders(target string) HeaderAudit {
+	transport := &http.Transport{
+		DialContext: safeDialContext(4 * time.Second),
+	}
+
 	client := &http.Client{
-		Timeout: 5 * time.Second,
+		Timeout:   5 * time.Second,
+		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return fmt.Errorf("stopped after 5 redirects")
+			}
+			host := req.URL.Hostname()
+			ips, err := net.LookupIP(host)
+			if err != nil || len(ips) == 0 {
+				return fmt.Errorf("redirect target DNS lookup failed")
+			}
+			for _, ip := range ips {
+				if !isPublicIP(ip) {
+					return fmt.Errorf("redirect to private or reserved IP blocked")
+				}
 			}
 			return nil
 		},

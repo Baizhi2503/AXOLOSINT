@@ -82,6 +82,7 @@ export class ReconCommand {
       if (data.dns.A?.length) dnsLines.push(`**A:** \`${data.dns.A.join(', ')}\``);
       if (data.dns.AAAA?.length) dnsLines.push(`**AAAA:** \`${data.dns.AAAA.join(', ')}\``);
       if (data.dns.MX?.length) dnsLines.push(`**MX:** \`${data.dns.MX.slice(0, 3).join(', ')}\``);
+      if (data.dns.NS?.length) dnsLines.push(`**NS:** \`${data.dns.NS.slice(0, 4).join(', ')}\``);
       if (data.dns.TXT?.length) {
         const txtSample = data.dns.TXT.slice(0, 2)
           .map((t) => (t.length > 80 ? `${t.slice(0, 77)}...` : t))

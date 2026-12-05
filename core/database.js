@@ -58,6 +58,22 @@ export class DatabaseManager {
     await this.#db
       .collection('referral_support_kicks')
       .createIndex({ kickAt: 1 }, { expireAfterSeconds: 3600 });
+
+    await this.#db
+      .collection('quiz_questions')
+      .createIndex({ deckSlug: 1 });
+
+    await this.#db
+      .collection('stocks')
+      .createIndex({ ticker: 1 }, { unique: true });
+
+    await this.#db
+      .collection('mod_mutes')
+      .createIndex({ guildId: 1, userId: 1 }, { unique: true });
+
+    await this.#db
+      .collection('mod_blinds')
+      .createIndex({ guildId: 1, userId: 1 }, { unique: true });
   }
 
   collection(name) {

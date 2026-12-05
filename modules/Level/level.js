@@ -7,11 +7,11 @@ import { LevelCommand } from './levelCmd.js';
 export default class LevelModule extends BaseModule {
   #levelService;
 
-  constructor({ db }) {
+  constructor({ db, profileService = null }) {
     super('Level');
-    const profileService = new ProfileService(db);
-    this.#levelService = new LevelService(db, profileService);
-    this.commands.push(new LevelCommand(profileService));
+    const sharedProfile = profileService || new ProfileService(db);
+    this.#levelService = new LevelService(db, sharedProfile);
+    this.commands.push(new LevelCommand(sharedProfile));
   }
 
   registerEvents(client) {

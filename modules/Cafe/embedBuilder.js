@@ -18,18 +18,18 @@ export const createOrderEmbed = (customer, items = [], tip = 0, orderId = '') =>
     let orderList = items
       .map((item) => {
         total += item.price;
-        return `• ${item.name} — \`$${item.price.toFixed(2)}\``;
+        return `• ${item.name} — \`AX$${item.price.toFixed(2)}\``;
       })
       .join('\n');
 
     if (tip > 0) {
-      orderList += `\n• **Tip** — \`$${tip.toFixed(2)}\``;
+      orderList += `\n• **Tip** — \`AX$${tip.toFixed(2)}\``;
       total += tip;
     }
 
     embed.addFields(
       { name: 'Selected Items', value: orderList, inline: false },
-      { name: '━━━━━━━━━━━━━━', value: `**Total: $${total.toFixed(2)}**`, inline: false }
+      { name: '━━━━━━━━━━━━━━', value: `**Total: AX$${total.toFixed(2)}**`, inline: false }
     );
   }
   return embed;
@@ -73,10 +73,10 @@ export const getDeliveryButtons = (orderId) => [
 export const getTipButtons = (orderId) => [
   new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:0`).setLabel('No Tip').setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:1`).setLabel('$1').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:2`).setLabel('$2').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:5`).setLabel('$5').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:10`).setLabel('$10').setStyle(ButtonStyle.Success)
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:1`).setLabel('AX$1').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:2`).setLabel('AX$2').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:5`).setLabel('AX$5').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`cafe:${orderId}:tip:10`).setLabel('AX$10').setStyle(ButtonStyle.Success)
   ),
 ];
 

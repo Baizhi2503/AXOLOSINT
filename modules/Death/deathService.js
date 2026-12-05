@@ -43,10 +43,10 @@ export class DeathService {
   }
 
   async restorePendingRevives(client) {
-    const vault = await this.#readVault();
+    const records = await this.#db.collection('death_vault').find({}).toArray();
     const now = Date.now();
 
-    for (const [key, record] of Object.entries(vault)) {
+    for (const record of records) {
       const remaining = Number(record.expiresAt) - now;
       if (remaining <= 0) {
         await this.reviveUser(record.guildId, record.userId, 'Timer Expired');
@@ -80,8 +80,8 @@ export class DeathService {
     if (!member || member.user.bot) return false;
 
     const key = `${guildId}:${userId}`;
-    const vault = await this.#readVault();
-    if (vault[key]) return false;
+    const existing = await this.#db.collection('death_vault').findOne({ _id: key });
+    if (existing) return false;
 
     const botMember = guild.members.me;
     const ghostRoleId = process.env.GHOST_ROLE_ID?.trim();
@@ -98,7 +98,8 @@ export class DeathService {
         r.position < botMember.roles.highest.position
     );
 
-    vault[key] = {
+    const vaultRecord = {
+      _id: key,
       guildId,
       userId,
       savedRoleIds,
@@ -107,7 +108,11 @@ export class DeathService {
       diedAt: Date.now(),
       expiresAt: Date.now() + DEATH_TIMEOUT_MS,
     };
-    await this.#writeVault(vault);
+    await this.#db.collection('death_vault').updateOne(
+      { _id: key },
+      { $setOnInsert: vaultRecord },
+      { upsert: true }
+    );
     await this.#profileService.recordKillDeath(guildId, userId, killerId);
 
     if (removableRoles.size > 0) {
@@ -155,7 +160,7 @@ export class DeathService {
       components.push(
         new ActionRowBuilder().addComponents(
           new ButtonBuilder()
-            .setCustomId(`death:revive:${guildId}:${userId}`)
+            .setCustomId(`revive:use:${guildId}:${userId}`)
             .setLabel(`Use Revive Token (${reviveTokens} left)`)
             .setEmoji(EMOJIS.revive)
             .setStyle(ButtonStyle.Success)
@@ -174,12 +179,9 @@ export class DeathService {
       this.#reviveTimers.delete(key);
     }
 
-    const vault = await this.#readVault();
-    const record = vault[key];
+    const delRes = await this.#db.collection('death_vault').findOneAndDelete({ _id: key });
+    const record = delRes && 'value' in delRes ? delRes.value : delRes;
     if (!record) return { ok: false, reason: 'You are not currently dead.' };
-
-    delete vault[key];
-    await this.#writeVault(vault);
 
     await this.#db.collection('profiles').updateOne(
       { guildId, userId },

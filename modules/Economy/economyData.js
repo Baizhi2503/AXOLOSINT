@@ -44,7 +44,9 @@ export const POTION_CATALOG = POTION_TYPES.flatMap((p) =>
     maxStock: t.mult >= 2.0 ? 3 : 6,
     description:
       p.id === 'health'
-        ? `Instantly restores ${Math.round(25 * t.mult)} HP (or drains HP if cursed).`
+        ? t.mult < 1.0
+          ? `Cursed elixir: drains ${Math.round(20 / t.mult)} HP on use.`
+          : `Instantly restores ${Math.round(25 * t.mult)} HP.`
         : `Applies a ${t.mult}x ${p.label.replace(' Potion', '').replace(' Tonic', '')} modifier for ${p.durationMin}m.`,
   }))
 );
@@ -116,7 +118,7 @@ export const MYSTERY_BOX_CATALOG = [
     name: '📦 Tier I • Scrapper Crate',
     price: 450,
     maxStock: 4,
-    description: 'Drops AX$45–AX$155 (1% chance for AX$1,125–AX$1,575 jackpot) + rare potion.',
+    description: 'Drops AX$60–AX$200.',
   },
   {
     id: 'box_tier_2',
@@ -125,7 +127,7 @@ export const MYSTERY_BOX_CATALOG = [
     name: '📦 Tier II • Cipher Cache',
     price: 1100,
     maxStock: 3,
-    description: 'Drops AX$110–AX$385 (1% chance for AX$2,750–AX$3,850 jackpot) + potion chance.',
+    description: 'Drops AX$180–AX$480 + 65% chance for a mild potion.',
   },
   {
     id: 'box_tier_3',
@@ -134,7 +136,7 @@ export const MYSTERY_BOX_CATALOG = [
     name: '📦 Tier III • Zero-Day Vault',
     price: 2500,
     maxStock: 2,
-    description: 'Drops AX$250–AX$875 (1% chance for AX$6,250–AX$8,750 jackpot) + gear chance.',
+    description: 'Drops AX$400–AX$950 + 65% potion & 50% weapon chance.',
   },
   {
     id: 'box_tier_4',
@@ -143,7 +145,7 @@ export const MYSTERY_BOX_CATALOG = [
     name: '📦 Tier IV • Sovereign Blackbox',
     price: 5500,
     maxStock: 1,
-    description: 'Drops AX$550–AX$1,925 (1% chance for AX$13,750–AX$19,250 jackpot) + Apex loot.',
+    description: 'Drops AX$900–AX$1,900 + 65% Apex potion & 50% weapon chance.',
   },
 ];
 

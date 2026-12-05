@@ -62,6 +62,11 @@ export class LevelService {
     if (now - last < CHAT_XP_COOLDOWN_MS) return;
 
     this.#xpCooldowns.set(key, now);
+    if (this.#xpCooldowns.size > 2000) {
+      for (const [k, ts] of this.#xpCooldowns) {
+        if (now - ts >= CHAT_XP_COOLDOWN_MS) this.#xpCooldowns.delete(k);
+      }
+    }
 
     if (profile.level >= MAX_LEVEL) return;
 

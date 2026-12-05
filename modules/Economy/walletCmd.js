@@ -108,7 +108,7 @@ export class WalletCommand {
         });
       }
 
-      await this.#profileService.addCurrency(guildId, recipient.id, amount, true);
+      await this.#profileService.addCurrency(guildId, recipient.id, amount, false);
 
       // Kindness boost scales with generosity: +0.5 up to +3.0
       const kindnessGain = round1(Math.min(3.0, Math.max(0.5, amount / 100)));

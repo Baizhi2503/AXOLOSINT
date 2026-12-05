@@ -1,6 +1,7 @@
 import {
   SlashCommandBuilder,
   AttachmentBuilder,
+  MessageFlags,
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -117,7 +118,7 @@ export class MissionCommand {
     if (!payload) {
       await interaction.reply({
         content: 'This modal session expired. Please run `/mission` again.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -129,7 +130,7 @@ export class MissionCommand {
     if (!validHex) {
       await interaction.reply({
         content: `\`${rawHex}\` is not a valid hex color code. Try formats like \`#8a2be2\` or \`00ffaa\`.`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }

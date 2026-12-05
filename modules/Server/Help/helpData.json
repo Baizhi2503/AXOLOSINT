@@ -256,6 +256,22 @@
       }
     ]
   },
+  "decode": {
+    "title": "🧪 /decode — AXO Decoder/Analyser Workbench",
+    "description": "Powered by the Rust Decoder/Analyser Engine. Opens an interactive multi-stage encoder/decoder dashboard where you can chain Base64, Hex, URL, Binary, ROT13, Caesar, XOR, JWT inspection, and IOC extraction.",
+    "syntax": "/decode [file] [query]",
+    "color": "#33c6ff",
+    "fields": [
+      {
+        "name": "`file` or `query` [AT LEAST ONE REQUIRED]",
+        "value": "`file`: Upload any file up to **2 MB**.\n`query`: Paste raw text, Base64, Hex, URL-encoded strings, or a JWT token."
+      },
+      {
+        "name": "Recipe Chaining & Export",
+        "value": "Each button transforms the current output buffer in place so you can chain steps, click **Reset Input** to revert, or click **Export File** to download the raw `.txt`/`.bin` result."
+      }
+    ]
+  },
   "manage": {
     "title": "🔔 /manage ping role — Self-Service Notification Roles",
     "description": "Lets any server member toggle optional ping roles on or off for themselves. Running the command adds the selected role, and running it again removes it.",

@@ -34,19 +34,26 @@ export class AdminCommand {
           .setName('target')
           .setDescription('Target operator to inspect or modify (defaults to you)')
           .setRequired(false)
+      )
+      .addBooleanOption((opt) =>
+        opt
+          .setName('all')
+          .setDescription('Apply staged actions to ALL non-bot server members')
+          .setRequired(false)
       );
   }
 
-  #createSession(adminId, guildId, channelId, targetUser) {
+  #createSession(adminId, guildId, channelId, targetUser, isAll = false) {
     const id = crypto.randomBytes(6).toString('hex');
     const session = {
       id,
       adminId,
       guildId,
       channelId,
-      targetId: targetUser.id,
-      targetTag: targetUser.tag,
-      targetAvatar: targetUser.displayAvatarURL({ extension: 'png', size: 256 }),
+      isAll,
+      targetId: isAll ? 'ALL' : targetUser.id,
+      targetTag: isAll ? 'All Server Members' : targetUser.tag,
+      targetAvatar: isAll ? null : targetUser.displayAvatarURL({ extension: 'png', size: 256 }),
       actions: [],
       timer: null,
     };
@@ -71,7 +78,9 @@ export class AdminCommand {
     const embedBuilt = new BaseEmbed({
       title: '🛠️ AXOLOSINT • Testing Control Panel',
       description: [
-        `**Target User:** <@${session.targetId}> (\`${session.targetTag}\` • \`${session.targetId}\`)`,
+        session.isAll
+          ? '**Target Users:** 🌐 **ALL Server Members** (non-bot)'
+          : `**Target User:** <@${session.targetId}> (\`${session.targetTag}\` • \`${session.targetId}\`)`,
         '',
         '**Staged Actions:**',
         ...actionLines,
@@ -80,7 +89,9 @@ export class AdminCommand {
       footer: 'Ephemeral Session • Changes apply only when Execute is clicked',
     }).build();
 
-    embedBuilt.embeds[0].setThumbnail(session.targetAvatar);
+    if (session.targetAvatar) {
+      embedBuilt.embeds[0].setThumbnail(session.targetAvatar);
+    }
 
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
@@ -110,8 +121,9 @@ export class AdminCommand {
   async execute(interaction) {
     if (!(await ensureModerator(interaction))) return;
 
+    const isAll = interaction.options.getBoolean('all') ?? false;
     const targetUser = interaction.options.getUser('target') || interaction.user;
-    if (targetUser.bot) {
+    if (!isAll && targetUser.bot) {
       return interaction.reply({
         content: 'Bot accounts do not have operator profiles.',
         flags: MessageFlags.Ephemeral,
@@ -122,7 +134,8 @@ export class AdminCommand {
       interaction.user.id,
       interaction.guild.id,
       interaction.channelId,
-      targetUser
+      targetUser,
+      isAll
     );
 
     await interaction.reply({
@@ -226,7 +239,9 @@ export class AdminCommand {
       const doneEmbed = new BaseEmbed({
         title: '✅ Admin Actions Executed',
         description: [
-          `**Target:** <@${session.targetId}> (\`${session.targetTag}\`)`,
+          session.isAll
+            ? '**Target:** 🌐 **ALL Server Members**'
+            : `**Target:** <@${session.targetId}> (\`${session.targetTag}\`)`,
           '',
           '**Applied Changes:**',
           ...executedResults.map((line) => `• ${line}`),
@@ -399,17 +414,39 @@ export class AdminCommand {
   async #runSessionActions(interaction, session) {
     const { client, guild } = interaction;
     const profileService = client.profileService;
+
+    let targetIds = [session.targetId];
+    if (session.isAll) {
+      const members = await guild.members.fetch().catch(() => guild.members.cache);
+      targetIds = [...members.values()].filter((m) => !m.user.bot).map((m) => m.id);
+    }
+
+    const results = [];
+    for (const targetId of targetIds) {
+      const perUserResults = await this.#runActionsForUser(client, guild, profileService, session, targetId);
+      if (!session.isAll) {
+        results.push(...perUserResults);
+      }
+    }
+
+    if (session.isAll) {
+      results.push(`Applied **${session.actions.length}** action(s) to **${targetIds.length}** server member(s).`);
+    }
+    return results;
+  }
+
+  async #runActionsForUser(client, guild, profileService, session, targetId) {
     const results = [];
 
     for (const act of session.actions) {
-      const profile = await profileService.getOrCreateProfile(session.guildId, session.targetId);
+      const profile = await profileService.getOrCreateProfile(session.guildId, targetId);
 
       if (act.kind === 'give_money') {
-        await profileService.addCurrency(session.guildId, session.targetId, act.amount, true);
+        await profileService.addCurrency(session.guildId, targetId, act.amount, true);
         results.push(`Added ${formatAX(act.amount)} to wallet & net worth.`);
       } else if (act.kind === 'give_item') {
         await this.#db.collection('profiles').updateOne(
-          { guildId: session.guildId, userId: session.targetId },
+          { guildId: session.guildId, userId: targetId },
           {
             $inc: { [`inventory.${act.itemKey}`]: act.amount },
             $set: { updatedAt: new Date() },
@@ -418,7 +455,7 @@ export class AdminCommand {
         results.push(`Added **${act.amount}x \`${act.itemKey}\`** to inventory.`);
       } else if (act.kind === 'give_shares') {
         await this.#db.collection('profiles').updateOne(
-          { guildId: session.guildId, userId: session.targetId },
+          { guildId: session.guildId, userId: targetId },
           {
             $inc: { [`portfolio.${act.ticker}`]: act.amount },
             $set: { updatedAt: new Date() },
@@ -437,16 +474,16 @@ export class AdminCommand {
         }
 
         await this.#db.collection('profiles').updateOne(
-          { guildId: session.guildId, userId: session.targetId },
+          { guildId: session.guildId, userId: targetId },
           { $set: { xp: currentXp, level: currentLevel, updatedAt: new Date() } }
         );
 
-        if (leveledUp) {
+        if (leveledUp && !session.isAll) {
           const coinReward = currentLevel * 35;
-          await profileService.addCurrency(session.guildId, session.targetId, coinReward, true);
-          const statBoosts = await profileService.grantRandomLevelStats(session.guildId, session.targetId);
-          const milestone = await this.#syncLevelMilestoneRole(guild, session.targetId, currentLevel);
-          const targetMember = await guild.members.fetch(session.targetId).catch(() => null);
+          await profileService.addCurrency(session.guildId, targetId, coinReward, true);
+          const statBoosts = await profileService.grantRandomLevelStats(session.guildId, targetId);
+          const milestone = await this.#syncLevelMilestoneRole(guild, targetId, currentLevel);
+          const targetMember = await guild.members.fetch(targetId).catch(() => null);
 
           const statLines = Object.entries(statBoosts)
             .map(([stat, val]) => `• **${stat.toUpperCase()}** \`+${val.toFixed(1)}\``)
@@ -455,7 +492,7 @@ export class AdminCommand {
           const lvlEmbed = new BaseEmbed({
             title: `${EMOJIS.level} LEVEL UP • ${targetMember?.displayName || session.targetTag}`,
             description: [
-              `Congratulations <@${session.targetId}>! You advanced to **Level ${currentLevel}** (**${milestone?.title || 'Operator'}**).`,
+              `Congratulations <@${targetId}>! You advanced to **Level ${currentLevel}** (**${milestone?.title || 'Operator'}**).`,
               `**Level-Up Bonus:** ${formatAX(coinReward)}`,
               `**Stat Growth:**\n${statLines}`,
             ].join('\n\n'),
@@ -473,9 +510,9 @@ export class AdminCommand {
           if (channel?.isTextBased()) {
             await channel
               .send({
-                content: `🎉 <@${session.targetId}> leveled up to **Level ${currentLevel}**!`,
+                content: `🎉 <@${targetId}> leveled up to **Level ${currentLevel}**!`,
                 ...lvlEmbed,
-                allowedMentions: { users: [session.targetId] },
+                allowedMentions: { users: [targetId] },
               })
               .catch(() => {});
           }
@@ -489,7 +526,7 @@ export class AdminCommand {
           if (delta !== 0) {
             await profileService.adjustStats(
               session.guildId,
-              session.targetId,
+              targetId,
               { [act.field]: delta },
               'Operator Telemetry Sync'
             );
@@ -498,7 +535,7 @@ export class AdminCommand {
         } else if (act.field === 'health' || act.field === 'stamina') {
           const currentVal = Number(profile[act.field] ?? 100);
           const delta = round1(act.value - currentVal);
-          await profileService.modifyVitals(session.guildId, session.targetId, {
+          await profileService.modifyVitals(session.guildId, targetId, {
             healthDelta: act.field === 'health' ? delta : 0,
             staminaDelta: act.field === 'stamina' ? delta : 0,
             reason: 'Vitals Telemetry Update',
@@ -506,14 +543,14 @@ export class AdminCommand {
           results.push(`Set **${act.field.toUpperCase()}** to \`${act.value}%\`.`);
         } else if (act.field === 'level') {
           await this.#db.collection('profiles').updateOne(
-            { guildId: session.guildId, userId: session.targetId },
+            { guildId: session.guildId, userId: targetId },
             { $set: { level: act.value, xp: 0, updatedAt: new Date() } }
           );
-          await this.#syncLevelMilestoneRole(guild, session.targetId, act.value);
+          await this.#syncLevelMilestoneRole(guild, targetId, act.value);
           results.push(`Set **LEVEL** to \`Lv.${act.value}\` and synced milestone role.`);
         } else if (act.field === 'wallet') {
           await this.#db.collection('profiles').updateOne(
-            { guildId: session.guildId, userId: session.targetId },
+            { guildId: session.guildId, userId: targetId },
             { $set: { wallet: act.value, updatedAt: new Date() } }
           );
           results.push(`Set **WALLET** to ${formatAX(act.value)}.`);

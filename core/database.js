@@ -74,6 +74,10 @@ export class DatabaseManager {
     await this.#db
       .collection('mod_blinds')
       .createIndex({ guildId: 1, userId: 1 }, { unique: true });
+
+    await this.#db
+      .collection('portfolio_history')
+      .createIndex({ guildId: 1, userId: 1, recordedAt: 1 });
   }
 
   collection(name) {

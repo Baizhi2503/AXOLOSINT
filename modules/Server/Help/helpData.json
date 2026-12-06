@@ -61,7 +61,7 @@
   },
   "stocks": {
     "title": "📈 /stocks — AXOLOSINT Cyber Stock Exchange",
-    "description": "Trade shares across 15 fictional cybersecurity corporations. Every hour, 7–12 companies fluctuate and Anchor AXO broadcasts market movers in the stock exchange channel.",
+    "description": "Trade shares across 15 fictional cybersecurity corporations, inspect your holdings with live P&L tracking, and watch hourly market reports from Anchor AXO.",
     "syntax": "/stocks",
     "color": "#38bdf8",
     "fields": [
@@ -70,12 +70,12 @@
         "value": "Displays all 15 tickers (`NBYT`, `KSEC`, `VSHL`, `ZDAY`, `AEGS`, etc.), current `AX$` prices, hourly percentage changes (`📈` / `📉` / `➖`), and your owned share counts."
       },
       {
-        "name": "Buy & Sell Modals (`1–99` Shares)",
-        "value": "Click **Buy Shares** or **Sell Shares** on the board to open a trading modal, enter the company ticker or name, and specify `1` to `99` shares."
+        "name": "Buy, Sell & My Portfolio",
+        "value": "Click **Buy Shares** or **Sell Shares** to trade `1` to `99` shares via modal, or click **📊 My Portfolio** to open an ephemeral breakdown of your cost basis, average buy price, current value, estimated sell payout, and unrealized P&L."
       },
       {
         "name": "Intellect Edge",
-        "value": "Higher **Intellect** tiers (and the `#1 Intellect` role) automatically discount your share purchases and increase your share sale payouts."
+        "value": "Higher **Intellect** tiers (and the `#1 Intellect` role) reduce the market spread on your share sales."
       }
     ]
   },

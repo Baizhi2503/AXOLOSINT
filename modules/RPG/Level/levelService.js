@@ -125,10 +125,17 @@ export class LevelService {
       footer: nextXpText,
     }).build();
 
-    if (!message.channel?.isTextBased()) return;
+    const levelChannelId = process.env.LEVEL_CHANNEL_ID?.trim();
+    const targetChannel = levelChannelId
+      ? message.guild.channels.cache.get(levelChannelId) ||
+        (await message.guild.channels.fetch(levelChannelId).catch(() => null)) ||
+        message.channel
+      : message.channel;
+
+    if (!targetChannel?.isTextBased()) return;
 
     try {
-      await message.channel.send({
+      await targetChannel.send({
         content: `🎉 <@${message.author.id}> leveled up to **Level ${currentLevel}**!`,
         ...lvlEmbed,
         allowedMentions: { users: [message.author.id] },
@@ -138,7 +145,7 @@ export class LevelService {
         .map(([stat, val]) => `${stat.toUpperCase()} +${val.toFixed(1)}`)
         .join(', ');
 
-      await message.channel
+      await targetChannel
         .send({
           content: `🎉 <@${message.author.id}> leveled up to **Level ${currentLevel}** (**${rankTitle}**) and earned **${formatAXPlain(coinReward)}** + (${compactStats})!`,
           allowedMentions: { users: [message.author.id] },

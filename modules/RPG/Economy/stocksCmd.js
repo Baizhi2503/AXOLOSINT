@@ -9,7 +9,9 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { BaseEmbed } from '../../../core/embed.js';
-import { EMOJIS, formatAX } from '../../../core/emojis.js';
+import { EMOJIS, formatAX, formatAXPlain } from '../../../core/emojis.js';
+import { round1 } from '../Profile/profileService.js';
+import { PortfolioHistoryRenderer } from './portfolioHistoryRenderer.js';
 
 export class StocksCommand {
   #stockService;
@@ -22,7 +24,7 @@ export class StocksCommand {
 
     this.data = new SlashCommandBuilder()
       .setName('stocks')
-      .setDescription('View the 15 cybersecurity companies, live rates, and trade shares (1–99)');
+      .setDescription('View the 15 cybersecurity companies, live rates, portfolio P&L, and trade shares');
   }
 
   async #buildBoard(guildId, userId) {
@@ -52,12 +54,12 @@ export class StocksCommand {
     const embedBuilt = new BaseEmbed({
       title: '📈 AXOLOSINT Cyber Stock Exchange (15 Listed Firms)',
       description: [
-        `**Wallet:** ${formatAX(profile.wallet)}  •  **Holdings Value:** ${formatAX(portfolioValue)}`,
+        `**Wallet:** ${formatAX(profile.wallet)}  •  **Holdings Value:** ${formatAX(round1(portfolioValue))}`,
         '',
         ...lines,
       ].join('\n'),
       color: 0x38bdf8,
-      footer: 'Click Buy or Sell below to trade 1–99 shares • Updates hourly',
+      footer: 'Click Buy, Sell, or Portfolio below • Rates update hourly',
     }).build();
 
     const row = new ActionRowBuilder().addComponents(
@@ -70,7 +72,147 @@ export class StocksCommand {
         .setCustomId(`stocks:sell:${userId}`)
         .setLabel('Sell Shares')
         .setEmoji(EMOJIS.stockDown)
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId(`stocks:portfolio:${userId}`)
+        .setLabel('My Portfolio')
+        .setEmoji('📊')
+        .setStyle(ButtonStyle.Primary)
+    );
+
+    return { ...embedBuilt, components: [row] };
+  }
+
+  async #buildPortfolio(guildId, userId, username) {
+    const [stocks, { profile, perks }] = await Promise.all([
+      this.#stockService.getAllStocks(),
+      this.#profileService.getMemberPerks(guildId, userId),
+    ]);
+
+    const portfolio = profile.portfolio || {};
+    const portfolioCost = profile.portfolioCost || {};
+    const sellFactor = Math.min(1.0, 0.95 + (perks.stockEdgePct / 100) * 0.25);
+
+    let totalInvested = 0;
+    let totalCurrentVal = 0;
+    let totalNetLiquidation = 0;
+    const rows = [];
+
+    for (const s of stocks) {
+      const qty = Number(portfolio[s.ticker] || 0);
+      if (qty <= 0) continue;
+
+      const costBasis = round1(Number(portfolioCost[s.ticker] ?? qty * s.price));
+      const avgBuy = round1(costBasis / qty);
+      const currentVal = round1(qty * s.price);
+      const netSellVal = round1(currentVal * sellFactor);
+      const pnl = round1(currentVal - costBasis);
+      const pnlPct = costBasis > 0 ? round1((pnl / costBasis) * 100) : 0;
+
+      totalInvested = round1(totalInvested + costBasis);
+      totalCurrentVal = round1(totalCurrentVal + currentVal);
+      totalNetLiquidation = round1(totalNetLiquidation + netSellVal);
+
+      const icon = pnl > 0 ? EMOJIS.stockUp : pnl < 0 ? EMOJIS.stockDown : EMOJIS.stockFlat;
+      const sign = pnl > 0 ? '+' : '';
+
+      rows.push(
+        `${icon} \`${s.ticker}\` **${s.name}** (**${qty}** sh)\n` +
+        `> Avg Buy: \`AX$${avgBuy.toFixed(1)}\` → Now: \`AX$${s.price.toFixed(1)}\` • Value: **${formatAXPlain(currentVal)}** (**${sign}AX$${pnl.toFixed(1)}** / **${sign}${pnlPct.toFixed(1)}%**)`
+      );
+    }
+
+    const totalPnl = round1(totalCurrentVal - totalInvested);
+    const totalPnlPct = totalInvested > 0 ? round1((totalPnl / totalInvested) * 100) : 0;
+    const totalSign = totalPnl > 0 ? '+' : '';
+    const summaryColor = totalPnl > 0 ? 0x00e5a0 : totalPnl < 0 ? 0xff5a3c : 0x38bdf8;
+
+    const embedBuilt = new BaseEmbed({
+      title: `📊 Operator Stock Portfolio • ${username}`,
+      description: rows.length
+        ? [
+            `**Liquid Wallet:** ${formatAX(profile.wallet)}`,
+            `**Cost Basis:** \`AX$${totalInvested.toFixed(1)}\`  •  **Market Value:** \`AX$${totalCurrentVal.toFixed(1)}\`  •  **Est. Sell Payout:** \`AX$${totalNetLiquidation.toFixed(1)}\``,
+            `**Unrealized P&L:** **${totalSign}AX$${totalPnl.toFixed(1)}** (**${totalSign}${totalPnlPct.toFixed(1)}%**)`,
+            '',
+            ...rows,
+          ].join('\n')
+        : [
+            `**Liquid Wallet:** ${formatAX(profile.wallet)}`,
+            '',
+            '*You currently hold 0 shares. Click **Buy Shares** on `/stocks` to start investing!*',
+          ].join('\n'),
+      color: summaryColor,
+      footer: `Intellect Sell Factor: ${(sellFactor * 100).toFixed(1)}% • Click Refresh or History`,
+    }).build();
+
+    const actionRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`stocks:portfolio:${userId}`)
+        .setLabel('Refresh')
+        .setEmoji('🔄')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`stocks:history:${userId}:7r`)
+        .setLabel('History')
+        .setEmoji('📉')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`stocks:buy:${userId}`)
+        .setLabel('Buy Shares')
+        .setEmoji(EMOJIS.stockUp)
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId(`stocks:sell:${userId}`)
+        .setLabel('Sell Shares')
+        .setEmoji(EMOJIS.stockDown)
         .setStyle(ButtonStyle.Danger)
+    );
+
+    return { ...embedBuilt, components: [actionRow] };
+  }
+
+  async #buildPortfolioHistoryView(guildId, userId, username, range = '7r') {
+    const history = await this.#stockService.getPortfolioHistory(guildId, userId, range);
+    const sign = history.delta > 0 ? '+' : '';
+    const icon = history.delta > 0 ? EMOJIS.stockUp : history.delta < 0 ? EMOJIS.stockDown : EMOJIS.stockFlat;
+    const rangeLabel = range === '30r' ? '30 Rotations' : '7 Rotations';
+
+    const chart = await new PortfolioHistoryRenderer().render({
+      username,
+      range,
+      ...history,
+    });
+
+    const embedBuilt = new BaseEmbed({
+      title: `📉 Portfolio Performance (${rangeLabel}) • ${username}`,
+      description: [
+        `${icon} **Equity Change (${rangeLabel}):** **${sign}AX$${history.delta.toFixed(1)}** (**${sign}${history.deltaPct.toFixed(1)}%**)`,
+        `**Start Equity:** \`AX$${history.startVal.toFixed(1)}\`  •  **Current Equity:** \`AX$${history.currentVal.toFixed(1)}\``,
+        `**Period Peak:** \`AX$${history.highVal.toFixed(1)}\`  •  **Period Trough:** \`AX$${history.lowVal.toFixed(1)}\``,
+        `**Liquid Wallet:** ${formatAX(history.wallet)}  •  **Holdings Value:** ${formatAX(round1(history.currentVal - history.wallet))}`,
+      ].join('\n'),
+      color: history.delta >= 0 ? 0x00e5a0 : 0xff5a3c,
+      footer: `AXOLOSINT • ${history.points.length} snapshot(s) plotted`,
+    }).build();
+
+    embedBuilt.embeds[0].setImage('attachment://axo-portfolio-history.png');
+    embedBuilt.files.push(chart);
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`stocks:history:${userId}:7r`)
+        .setLabel('7 Rotations')
+        .setStyle(range === '7r' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`stocks:history:${userId}:30r`)
+        .setLabel('30 Rotations')
+        .setStyle(range === '30r' ? ButtonStyle.Primary : ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`stocks:portfolio:${userId}`)
+        .setLabel('Holdings')
+        .setEmoji('📊')
+        .setStyle(ButtonStyle.Success)
     );
 
     return { ...embedBuilt, components: [row] };
@@ -90,7 +232,42 @@ export class StocksCommand {
   }
 
   async handleButton(interaction) {
-    const [, tradeSide, ownerId] = interaction.customId.split(':');
+    const [, action, ownerId, extra] = interaction.customId.split(':');
+
+    if (action === 'portfolio') {
+      const portfolioView = await this.#buildPortfolio(
+        interaction.guild.id,
+        interaction.user.id,
+        interaction.user.username
+      );
+
+      if (interaction.message.flags?.has(MessageFlags.Ephemeral)) {
+        return interaction.update(portfolioView);
+      }
+      return interaction.reply({
+        ...portfolioView,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (action === 'history') {
+      const range = ['7d', '30d', 'all'].includes(extra) ? extra : '7d';
+      const view = await this.#buildPortfolioHistoryView(
+        interaction.guild.id,
+        interaction.user.id,
+        interaction.user.username,
+        range
+      );
+
+      if (interaction.message.flags?.has(MessageFlags.Ephemeral)) {
+        return interaction.update(view);
+      }
+      return interaction.reply({
+        ...view,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     if (interaction.user.id !== ownerId) {
       return interaction.reply({
         content: 'Run `/stocks` yourself to open your own trading terminal!',
@@ -98,9 +275,9 @@ export class StocksCommand {
       });
     }
 
-    const isBuy = tradeSide === 'buy';
+    const isBuy = action === 'buy';
     const modal = new ModalBuilder()
-      .setCustomId(`stocks:modal:${tradeSide}:${ownerId}`)
+      .setCustomId(`stocks:modal:${action}:${ownerId}`)
       .setTitle(isBuy ? 'Buy Cybersecurity Shares' : 'Sell Cybersecurity Shares');
 
     const companyInput = new TextInputBuilder()

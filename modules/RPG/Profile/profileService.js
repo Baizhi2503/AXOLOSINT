@@ -506,6 +506,10 @@ export class ProfileService {
     const botMember = guild.members.me;
     if (!botMember) return;
 
+    if (guild.members.cache.size < guild.memberCount) {
+      await guild.members.fetch().catch(() => {});
+    }
+
     const roleResolvers = {
       anger: { env: process.env.TOP_ANGER_ROLE_ID, name: '#1 anger' },
       kindness: { env: process.env.TOP_KIND_ROLE_ID, name: '#1 kind' },

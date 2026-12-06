@@ -1,5 +1,5 @@
 export const EMOJIS = {
-  currency: '🪙',
+  currency: '<:axocoin:1579033912271700079>',
   netWorth: '💎',
   health: '❤️',
   stamina: '⚡',

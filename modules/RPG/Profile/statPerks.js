@@ -64,6 +64,15 @@ export function computeOperatorPerks(profile, member = null) {
     ([1.0, 1.10, 1.20, 1.35, 1.50][joyTier] + (isTopJoy ? 0.20 : 0)).toFixed(2)
   );
 
+  const topRoles = {
+    charm: isTopCharm,
+    kindness: isTopKind,
+    anger: isTopAnger,
+    intellect: isTopIntellect,
+    joy: isTopJoy,
+  };
+  const topRoleCount = Object.values(topRoles).filter(Boolean).length;
+
   return {
     tiers: {
       charm: charmTier,
@@ -72,13 +81,8 @@ export function computeOperatorPerks(profile, member = null) {
       intellect: intellectTier,
       joy: joyTier,
     },
-    topRoles: {
-      charm: isTopCharm,
-      kindness: isTopKind,
-      anger: isTopAnger,
-      intellect: isTopIntellect,
-      joy: isTopJoy,
-    },
+    topRoles,
+    topRoleCount,
     cafeDiscountPct,
     potionBonusMultiplier,
     damageMultiplier,

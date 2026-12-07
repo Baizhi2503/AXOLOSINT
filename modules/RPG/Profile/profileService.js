@@ -85,6 +85,11 @@ export class ProfileService {
       const recentMsgs = Math.max(0, Number(doc.hourlyMessages || 0));
       // Smooth saturating curve: 0 msgs -> 0.0, 10 msgs -> 0.55, 30+ msgs -> 0.91+
       const activityFactor = 1 - Math.exp(-ACTIVITY_K * recentMsgs);
+      const guild = this.#client?.guilds?.cache?.get(doc.guildId);
+      const member = guild?.members?.cache?.get(doc.userId) || null;
+      const { topRoleCount } = computeOperatorPerks(null, member);
+      const hoardDecayMult = topRoleCount >= 4 ? 9.0 : 1.0;
+
       const setFields = { hourlyMessages: 0, updatedAt: new Date() };
       let changed = false;
 
@@ -93,7 +98,7 @@ export class ProfileService {
         if (cur <= 10.0) continue;
 
         const excessRatio = Math.max(0, Math.min(1, (cur - 10.0) / 90.0));
-        const rawDecay = MAX_HOURLY_DECAY * activityFactor * (0.25 + 0.75 * excessRatio);
+        const rawDecay = MAX_HOURLY_DECAY * activityFactor * (0.25 + 0.75 * excessRatio) * hoardDecayMult;
         const decay = round1(rawDecay);
 
         if (decay > 0) {

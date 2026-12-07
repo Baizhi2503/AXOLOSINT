@@ -152,13 +152,16 @@ export class MarketCommand {
   }
 
   async #renderShop(guildId, userId, category = 'potions') {
-    const [rotation, profile] = await Promise.all([
+    const [rotation, { profile, perks }] = await Promise.all([
       this.#marketService.getCurrentRotation(guildId),
-      this.#profileService.getOrCreateProfile(guildId, userId),
+      this.#profileService.getMemberPerks(guildId, userId),
     ]);
 
+    const isHoardTaxed = perks.topRoleCount >= 5;
     const meta = CATEGORY_META[category] || CATEGORY_META.potions;
-    const catItems = rotation.items.filter((i) => i.category === category);
+    const catItems = rotation.items
+      .filter((i) => i.category === category)
+      .map((i) => (isHoardTaxed ? { ...i, price: 999999 } : i));
     const resetUnix = Math.floor(Number(rotation.expiresAt) / 1000);
 
     const lines = catItems.map((item) => {

@@ -61,11 +61,14 @@ export class MarketService {
       return { ok: false, reason: `**${item.name}** is **SOLD OUT** until the next refresh!` };
     }
 
-    const spent = await this.#profileService.spendCurrency(guildId, userId, item.price);
+    const { perks } = await this.#profileService.getMemberPerks(guildId, userId);
+    const effectivePrice = perks.topRoleCount >= 5 ? 999999 : item.price;
+
+    const spent = await this.#profileService.spendCurrency(guildId, userId, effectivePrice);
     if (!spent.ok) {
       return {
         ok: false,
-        reason: `You need **${formatAXPlain(item.price)}**, but only have **${formatAXPlain(spent.profile?.wallet ?? 0)}**.`,
+        reason: `You need **${formatAXPlain(effectivePrice)}**, but only have **${formatAXPlain(spent.profile?.wallet ?? 0)}**.`,
       };
     }
 
@@ -75,7 +78,7 @@ export class MarketService {
     );
 
     if (stockUpdate.modifiedCount === 0) {
-      await this.#profileService.addCurrency(guildId, userId, item.price, false);
+      await this.#profileService.addCurrency(guildId, userId, effectivePrice, false);
       return { ok: false, reason: `**${item.name}** just sold out!` };
     }
 
@@ -93,11 +96,11 @@ export class MarketService {
         { _id: guildId, 'items.id': itemId },
         { $inc: { 'items.$.stockLeft': 1 } }
       ).catch(() => {});
-      await this.#profileService.addCurrency(guildId, userId, item.price, false).catch(() => {});
+      await this.#profileService.addCurrency(guildId, userId, effectivePrice, false).catch(() => {});
       throw err;
     }
 
-    return { ok: true, item, newWallet: spent.profile.wallet };
+    return { ok: true, item: { ...item, price: effectivePrice }, newWallet: spent.profile.wallet };
   }
 
   async openMysteryBox(guildId, userId, boxKey) {

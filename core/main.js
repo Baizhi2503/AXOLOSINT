@@ -74,6 +74,9 @@ class AxolosBot {
 
     const shutdown = async () => {
       console.log('[Core] Shutting down gracefully...');
+      await this.#moduleManager.shutdownAll().catch((err) => {
+        console.error('[Core] Module shutdown failed:', err);
+      });
       await profileService.flushWrites().catch(() => {});
       await statLogger.flush().catch(() => {});
       profileService.destroy();

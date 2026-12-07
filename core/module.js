@@ -17,6 +17,9 @@ export class BaseModule {
   registerEvents(client) {
   }
 
+  async shutdown() {
+  }
+
   getCommands() {
     return this.commands;
   }
@@ -72,6 +75,16 @@ export class ModuleManager {
   registerAllEvents(client) {
     for (const mod of this.#modules.values()) {
       mod.registerEvents(client);
+    }
+  }
+
+  async shutdownAll() {
+    for (const mod of Array.from(this.#modules.values()).reverse()) {
+      try {
+        await mod.shutdown();
+      } catch (err) {
+        console.error(`[ModuleManager] Failed shutting down ${mod.name}:`, err);
+      }
     }
   }
 

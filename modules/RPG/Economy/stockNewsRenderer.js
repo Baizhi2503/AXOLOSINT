@@ -6,7 +6,7 @@ export class StockNewsRenderer extends BaseRenderer {
     super(860, 320);
   }
 
-  async render(changedStocks = []) {
+  async render(changedStocks = [], context = {}) {
     const { ctx, width: W, height: H } = this;
 
     // Studio Backdrop Gradient
@@ -54,10 +54,12 @@ export class StockNewsRenderer extends BaseRenderer {
 
     ctx.fillStyle = '#38bdf8';
     ctx.font = '700 16px "Oswald", sans-serif';
-    ctx.fillText('AXOLOSINT CYBER EXCHANGE • HOURLY MARKET MOVERS', monX + 90, monY + 30);
+    const leadEvent = context.events?.[0];
+    const marketLabel = leadEvent?.format || (context.summary ? '2-HOUR MARKET SUMMARY' : '30-MIN MARKET MOVERS');
+    ctx.fillText(`AXOSE • AXO STOCK EXCHANGE • ${marketLabel}`, monX + 90, monY + 30, monW - 105);
 
-    // Top 6 Movers inside Studio Monitor (2 columns x 3 rows)
-    const shown = changedStocks.slice(0, 6);
+    // Reserve the lower monitor row for structured event coverage when present.
+    const shown = changedStocks.slice(0, context.events?.length ? 4 : 6);
     shown.forEach((s, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
@@ -83,6 +85,24 @@ export class StockNewsRenderer extends BaseRenderer {
       ctx.fillText(`${sign}${s.changePct.toFixed(1)}%`, cellX + 144, cellY + 25);
     });
 
+    if (leadEvent) {
+      const eventY = monY + 154;
+      const eventColor = leadEvent.direction === 'positive' ? '#10b981'
+        : leadEvent.direction === 'negative' ? '#f43f5e' : '#38bdf8';
+      this.drawRoundRect(monX + 18, eventY, monW - 36, 52, 8);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+      ctx.fill();
+      ctx.strokeStyle = eventColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = eventColor;
+      ctx.font = '700 11px "Oswald", sans-serif';
+      ctx.fillText(`${String(leadEvent.format || 'COMPANY REPORT')} • ${String(leadEvent.severity || 'MINOR').toUpperCase()} • FICTIONAL`, monX + 30, eventY + 17, monW - 60);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = '600 12px "Montserrat", sans-serif';
+      ctx.fillText(String(leadEvent.headline || 'Simulated market event'), monX + 30, eventY + 38, monW - 60);
+    }
+
     // Draw News Anchor AXO in a Suit (Left Side)
     this.#drawAnchorAxo(165, 138);
 
@@ -101,7 +121,7 @@ export class StockNewsRenderer extends BaseRenderer {
     ctx.fillText('ANCHOR AXO • MARKET DESK', 78, 242);
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '500 11px "Montserrat", sans-serif';
-    ctx.fillText('CYBERSECURITY EQUITIES REPORT', 74, 260);
+    ctx.fillText(`${String(context.marketCondition || 'SIDEWAYS').toUpperCase()} • FICTIONAL SIMULATION`, 74, 260, 220);
 
     // Bottom Breaking News Chyron Ticker
     ctx.fillStyle = '#ff4f9e';
@@ -114,10 +134,14 @@ export class StockNewsRenderer extends BaseRenderer {
     ctx.fillRect(175, H - 36, W - 175, 36);
     ctx.fillStyle = '#f8fafc';
     ctx.font = '600 13px "Montserrat", sans-serif';
+    const bulletin = leadEvent
+      ? `${leadEvent.headline} • ${context.events.length} event(s) • fictional AXOLOSINT simulation`
+      : `${changedStocks.length} movers • ${context.summary ? '2-hour summary' : '30-minute update'} • ${context.marketCondition || 'sideways'} market • fictional AXOLOSINT simulation • /stocks`;
     ctx.fillText(
-      `${changedStocks.length} of 15 Cyber Firms Updated This Hour • Use /stocks to Trade Shares (1–99)`,
+      bulletin,
       192,
-      H - 13
+      H - 13,
+      W - 205
     );
 
     return new AttachmentBuilder(this.toPngBuffer(), { name: 'axo-stock-news.png' });

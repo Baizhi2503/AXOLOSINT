@@ -1,5 +1,6 @@
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   MessageFlags,
@@ -19,10 +20,12 @@ const HOLDINGS_PER_PAGE = 6;
 export class StocksCommand {
   #stockService;
   #profileService;
+  #marketIndexService;
 
-  constructor(stockService, profileService) {
+  constructor(stockService, profileService, marketIndexService = null) {
     this.#stockService = stockService;
     this.#profileService = profileService;
+    this.#marketIndexService = marketIndexService;
     this.cooldown = 4;
 
     this.data = new SlashCommandBuilder()
@@ -156,6 +159,15 @@ export class StocksCommand {
         new ButtonBuilder().setCustomId(`stocks:portfolioPage:${userId}:${page + 1}`).setLabel('Next').setStyle(ButtonStyle.Secondary).setDisabled(page >= pageCount - 1)
       ));
     }
+    rows.push(
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`stocks:axose:${userId}:overview`).setLabel('Overview').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`stocks:axose:${userId}:index`).setLabel('Index').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`stocks:axose:${userId}:sectors`).setLabel('Sectors').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`stocks:axose:${userId}:movers`).setLabel('Movers').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`stocks:axose:${userId}:history`).setLabel('AXOSE Chart').setStyle(ButtonStyle.Secondary)
+      )
+    );
     return { ...embedBuilt, components: rows };
   }
 
@@ -268,6 +280,115 @@ export class StocksCommand {
     await interaction.editReply(board);
   }
 
+  async #buildAxoseView(userId, viewType) {
+    const fmt = (v) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const dailyLabel = (index) => {
+      if (index?.dailyChangePct === null || index?.dailyChangePct === undefined) return 'Insufficient persisted history for 24-hour change';
+      const pct = Number(index.dailyChangePct);
+      const prefix = pct > 0 ? '+' : '';
+      const coverageHours = Number(index.coverageMs || 0) / (60 * 60 * 1000);
+      const label = coverageHours >= 23.5 ? '24-hour' : `${coverageHours.toFixed(1)}h available`;
+      return `${label}: ${prefix}${pct.toFixed(2)}% (${prefix}AX$${fmt(index.dailyChange)})`;
+    };
+
+    const backRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`stocks:portfolio:${userId}:0`).setLabel('Back to Portfolio').setEmoji('📊').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`stocks:axose:${userId}:overview`).setLabel('Overview').setStyle(viewType === 'overview' ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`stocks:axose:${userId}:index`).setLabel('Index').setStyle(viewType === 'index' ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`stocks:axose:${userId}:sectors`).setLabel('Sectors').setStyle(viewType === 'sectors' ? ButtonStyle.Success : ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`stocks:axose:${userId}:movers`).setLabel('Movers').setStyle(viewType === 'movers' ? ButtonStyle.Success : ButtonStyle.Secondary)
+    );
+    const chartRow = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`stocks:axose:${userId}:history`).setLabel('AXOSE Chart').setStyle(viewType === 'history' ? ButtonStyle.Success : ButtonStyle.Secondary)
+    );
+
+    if (viewType === 'history') {
+      const chart = await this.#marketIndexService?.renderHistoryChart();
+      if (!chart) return { content: 'AXOSE history is not initialized yet.', embeds: [], files: [], components: [backRow, chartRow] };
+      const filename = 'axose-history.png';
+      const image = new AttachmentBuilder(chart.buffer, { name: filename });
+      const embed = new BaseEmbed({
+        title: 'AXOSE — Persisted Index History',
+        description: `**Current:** ${fmt(chart.index.currentValue)} • **Change:** ${chart.index.changePct > 0 ? '+' : ''}${Number(chart.index.changePct || 0).toFixed(2)}% this tick\nShowing ${chart.series.length} persisted 30-minute candle(s) from the latest 24 hours.`,
+        color: 0x38bdf8,
+        footer: 'AXO Stock Exchange • History is never reconstructed from current prices',
+      }).build().embeds[0];
+      embed.setImage(`attachment://${filename}`);
+      return { embeds: [embed], files: [image], components: [backRow, chartRow] };
+    }
+
+    const analytics = await this.#marketIndexService?.getAnalytics();
+    if (!analytics?.composite) return { content: 'AXOSE is waiting for valid company prices and seeded share counts.', embeds: [], files: [], components: [backRow, chartRow] };
+
+    if (viewType === 'index') {
+      const index = analytics.composite;
+      const contributors = [
+        ...analytics.positiveContributors.slice(0, 3).map((i) => `▲ **${i.ticker}** +AX$${fmt(i.contribution)}`),
+        ...analytics.negativeContributors.slice(0, 3).map((i) => `▼ **${i.ticker}** −AX$${fmt(Math.abs(i.contribution))}`),
+      ];
+      const embed = new BaseEmbed({
+        title: 'AXOSE — AXO Stock Exchange',
+        description: `**AXOSE Composite (AXOSE):** ${fmt(index.currentValue)}\n**Daily:** ${dailyLabel(index)}\n**Latest tick:** ${index.changePct > 0 ? '+' : ''}${Number(index.changePct || 0).toFixed(2)}% • **Absolute:** ${index.absoluteChange > 0 ? '+' : ''}AX$${fmt(index.absoluteChange)}\n**Breadth:** ${analytics.breadth.advancing} advancing • ${analytics.breadth.declining} declining • ${analytics.breadth.unchanged} unchanged • ${analytics.breadth.total} listed`,
+        color: Number(index.changePct) >= 0 ? 0x10b981 : 0xf43f5e,
+        footer: `Market-cap weighted • ${index.constituentCount} valid constituents • Fictional AXOLOSINT index`,
+      });
+      embed.addField('Biggest Index Contributors', contributors.length ? contributors.join('\n') : 'No price contributions are available yet.', false);
+      return { ...embed.build(), files: [], components: [backRow, chartRow] };
+    }
+
+    if (viewType === 'sectors') {
+      const lines = (analytics.sectors || []).map((s) => {
+        const pct = s.dailyChangePct;
+        const hours = Number(s.coverageMs || 0) / (60 * 60 * 1000);
+        const coverage = hours >= 23.5 ? '24h' : `${hours.toFixed(1)}h`;
+        const daily = pct === null ? `${coverage} n/a` : `${coverage} ${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`;
+        const tick = Number(s.changePct || 0);
+        return `**${s.symbol}** — ${fmt(s.currentValue)} • ${daily} • latest tick ${tick > 0 ? '+' : ''}${tick.toFixed(2)}% • ${s.constituentCount} constituent(s)`;
+      });
+      const embed = new BaseEmbed({
+        title: 'AXOSE Sector Indices',
+        description: lines.length ? lines.join('\n') : 'Sector index history will appear after the first successful market tick.',
+        color: 0x38bdf8,
+        footer: 'Sectors follow the existing company metadata; small sectors use a feasible constituent cap.',
+      });
+      if (analytics.bestSector && analytics.worstSector) {
+        embed.addField('Sector Leaders', `Best: **${analytics.bestSector.symbol}** (${analytics.bestSector.dailyChangePct > 0 ? '+' : ''}${analytics.bestSector.dailyChangePct.toFixed(2)}%)\nWorst: **${analytics.worstSector.symbol}** (${analytics.worstSector.dailyChangePct > 0 ? '+' : ''}${analytics.worstSector.dailyChangePct.toFixed(2)}%)`);
+      }
+      return { ...embed.build(), files: [], components: [backRow, chartRow] };
+    }
+
+    if (viewType === 'movers') {
+      const renderStocks = (items) => items.length ? items.map((i) => `**${i.ticker}** ${i.changePct > 0 ? '+' : ''}${i.changePct.toFixed(2)}% • AX$${fmt(i.price)}`).join('\n') : 'No companies in this group.';
+      const renderContribs = (items, sign) => items.length ? items.map((i) => `**${i.ticker}** ${sign}AX$${fmt(Math.abs(i.contribution))}`).join('\n') : 'No index contribution data yet.';
+      const embed = new BaseEmbed({ title: 'AXOSE Market Movers', color: 0x38bdf8, footer: 'Company moves use the latest completed market tick.' });
+      embed.addFields([
+        { name: 'Top Gainers', value: renderStocks(analytics.gainers), inline: true },
+        { name: 'Top Losers', value: renderStocks(analytics.losers), inline: true },
+        { name: 'Positive Index Contributors', value: renderContribs(analytics.positiveContributors.slice(0, 5), '+'), inline: true },
+        { name: 'Negative Index Contributors', value: renderContribs(analytics.negativeContributors.slice(0, 5), '−'), inline: true },
+      ]);
+      return { ...embed.build(), files: [], components: [backRow, chartRow] };
+    }
+
+    const index = analytics.composite;
+    const movers = (items) => items.length ? items.slice(0, 3).map((i) => `**${i.ticker}** ${i.changePct > 0 ? '+' : ''}${i.changePct.toFixed(2)}%`).join('\n') : '—';
+    const contribs = (items) => items.length ? items.slice(0, 3).map((i) => `**${i.ticker}** ${i.contribution > 0 ? '+' : '−'}AX$${fmt(Math.abs(i.contribution))}`).join('\n') : '—';
+    const embed = new BaseEmbed({
+      title: 'AXOSE — AXO Stock Exchange Overview',
+      description: `**Composite:** ${fmt(index.currentValue)} • ${dailyLabel(index)}\n**Absolute daily change:** ${index.dailyChange === null ? 'n/a' : `${index.dailyChange > 0 ? '+' : ''}AX$${fmt(index.dailyChange)}`}\n**Breadth:** ${analytics.breadth.advancing} advancing / ${analytics.breadth.declining} declining / ${analytics.breadth.unchanged} unchanged (${analytics.breadth.netPct === null ? 'n/a' : `${analytics.breadth.netPct > 0 ? '+' : ''}${analytics.breadth.netPct.toFixed(1)}% net`})`,
+      color: 0x38bdf8,
+      footer: 'Market-cap weighted • Fictional AXOLOSINT exchange index',
+    });
+    embed.addFields([
+      { name: 'Top Gainers', value: movers(analytics.gainers), inline: true },
+      { name: 'Top Losers', value: movers(analytics.losers), inline: true },
+      { name: 'Positive Contributors', value: contribs(analytics.positiveContributors), inline: true },
+      { name: 'Negative Contributors', value: contribs(analytics.negativeContributors), inline: true },
+      { name: 'Sector Leaders', value: `Best: ${analytics.bestSector?.symbol || 'n/a'}\nWorst: ${analytics.worstSector?.symbol || 'n/a'}`, inline: true },
+    ]);
+    return { ...embed.build(), files: [], components: [backRow, chartRow] };
+  }
+
   async handleButton(interaction) {
     const [, action, ownerId, extra, metric = 'equity'] = interaction.customId.split(':');
     if (!interaction.guild || interaction.user.id !== ownerId) {
@@ -298,6 +419,12 @@ export class StocksCommand {
       const portfolioView = await this.#buildPortfolio(interaction.guild.id, ownerId, interaction.user, page);
       if (interaction.message.flags?.has(MessageFlags.Ephemeral)) return interaction.update(portfolioView);
       return interaction.reply({ ...portfolioView, flags: MessageFlags.Ephemeral });
+    }
+
+    if (action === 'axose') {
+      await interaction.deferUpdate();
+      const view = await this.#buildAxoseView(ownerId, extra || 'overview');
+      return interaction.editReply({ ...view, attachments: [] });
     }
 
     if (action === 'history') {

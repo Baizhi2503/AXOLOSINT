@@ -22,8 +22,8 @@ export default class EconomyModule extends BaseModule {
     this.#stockService = new StockService(db, sharedProfile, undefined, marketIndexService);
 
     this.commands.push(
-      new StocksCommand(this.#stockService, sharedProfile),
-      new MarketCommand(marketService, sharedProfile, marketIndexService),
+      new StocksCommand(this.#stockService, sharedProfile, marketIndexService),
+      new MarketCommand(marketService, sharedProfile),
       new InventoryCommand(marketService, sharedProfile),
       new WalletCommand(sharedProfile, this.#stockService)
     );

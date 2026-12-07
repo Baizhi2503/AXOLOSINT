@@ -109,7 +109,12 @@ export class AdminCommand {
         .setLabel('Execute')
         .setEmoji('⚡')
         .setStyle(ButtonStyle.Success)
-        .setDisabled(session.actions.length === 0)
+        .setDisabled(session.actions.length === 0),
+      new ButtonBuilder()
+        .setCustomId(`admin:spawn_chest:${session.id}`)
+        .setLabel('Spawn Chest')
+        .setEmoji('🧰')
+        .setStyle(ButtonStyle.Secondary)
     );
 
     return {
@@ -227,6 +232,20 @@ export class AdminCommand {
 
       await interaction.showModal(modal);
       return;
+    }
+
+    if (action === 'spawn_chest') {
+      if (!interaction.client.chestService) {
+        return interaction.reply({
+          content: '❌ Chest service is not available.',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const record = await interaction.client.chestService.spawnChest(interaction.channel, interaction.guild.id);
+      return interaction.editReply({
+        content: `🧰 Spawned chest \`#${record.chestId}\` (${record.cipherName}) in <#${interaction.channelId}>.`,
+      });
     }
 
     if (action === 'execute') {

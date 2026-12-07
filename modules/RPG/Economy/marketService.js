@@ -335,6 +335,13 @@ export class MarketService {
         };
       }
 
+      if (await this.#isModeratorTarget(client, guildId, attackerId)) {
+        return {
+          ok: true,
+          publicMsg: `${EMOJIS.weapon} **CLICK...** The **Revolver** jammed and shattered harmlessly against <@${attackerId}>'s moderator armor!`,
+        };
+      }
+
       await this.#profileService.modifyVitals(guildId, attackerId, {
         healthDelta: -100,
         reason: 'Russian Roulette Revolver backfired',

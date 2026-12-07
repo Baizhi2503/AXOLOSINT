@@ -79,6 +79,26 @@
       }
     ]
   },
+  "chest": {
+    "title": "🧰 /chest — Encrypted Chat Chests & Flag Bounties",
+    "description": "Periodically spawns an encrypted chest in chat with an `AXO-{...}` flag across difficulty grades `F` (Easy) to `A` (Super Hard). Decode it with `/decode` and submit the flag to earn AX$, XP, and Intellect.",
+    "syntax": "/chest submit flag:<AXO-{...}>\n/chest spawn",
+    "color": "#ff4f9e",
+    "fields": [
+      {
+        "name": "Challenge Tiers (Grade F → Grade A)",
+        "value": "• **Grade F (Easy):** Base64 or Hex.\n• **Grade D (Moderate):** 8-bit Binary or URL encoding.\n• **Grade C (Tricky):** ROT13 or Caesar shift.\n• **Grade B (Hard):** Multi-stage transform chain.\n• **Grade A (Super Hard):** Multi-stage XOR + Base64 + Reverse."
+      },
+      {
+        "name": "Submitting & Rewards",
+        "value": "Click **🔓 Unlock Chest**, use `/chest submit`, or post the `AXO-{...}` flag in chat to claim **AX$1,000–3,500**, **75–400 XP**, and **+1.0 to +4.0 INTELLECT**."
+      },
+      {
+        "name": "`spawn` [MODS]",
+        "value": "Manually spawns a chest in the current channel right away."
+      }
+    ]
+  },
   "market": {
     "title": "🧪 /market — 6-Hour Rotating Black-Market Shop",
     "description": "Browse and buy limited-stock Potions, Weapons, and 4-Tier Mystery Boxes. Inventory rotates every 6 hours with 4 items per category.",

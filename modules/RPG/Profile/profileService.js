@@ -34,6 +34,8 @@ export class ProfileService {
   #flushInterval;
   #lastTopRoleSync = new Map();
   #profileLocks = new Map();
+  #decayAlignTimer = null;
+  #decayInterval = null;
 
   constructor(db, statLogger = null) {
     this.#db = db;
@@ -43,6 +45,83 @@ export class ProfileService {
 
   attachClient(client) {
     this.#client = client;
+    this.startHourlyDegradation();
+  }
+
+  startHourlyDegradation() {
+    if (this.#decayAlignTimer) clearTimeout(this.#decayAlignTimer);
+    if (this.#decayInterval) clearInterval(this.#decayInterval);
+
+    const HOUR_MS = 60 * 60 * 1000;
+    const msUntilNextHour = HOUR_MS - (Date.now() % HOUR_MS);
+    this.#decayAlignTimer = setTimeout(() => {
+      this.runHourlyDegradation().catch((err) => {
+        console.error('[ProfileService] Hourly degradation failed:', err);
+      });
+      this.#decayInterval = setInterval(() => {
+        this.runHourlyDegradation().catch((err) => {
+          console.error('[ProfileService] Hourly degradation failed:', err);
+        });
+      }, HOUR_MS);
+    }, msUntilNextHour);
+  }
+
+  async runHourlyDegradation() {
+    const col = this.#db.collection('profiles');
+    const docs = await col
+      .find({
+        $or: STAT_KEYS.map((k) => ({ [`stats.${k}`]: { $gt: 10.0 } })),
+      })
+      .toArray();
+
+    if (!docs.length) return;
+
+    const MAX_HOURLY_DECAY = 1.5;
+    const ACTIVITY_K = 0.08;
+    const ops = [];
+    const touchedGuilds = new Set();
+
+    for (const doc of docs) {
+      const recentMsgs = Math.max(0, Number(doc.hourlyMessages || 0));
+      // Smooth saturating curve: 0 msgs -> 0.0, 10 msgs -> 0.55, 30+ msgs -> 0.91+
+      const activityFactor = 1 - Math.exp(-ACTIVITY_K * recentMsgs);
+      const setFields = { hourlyMessages: 0, updatedAt: new Date() };
+      let changed = false;
+
+      for (const stat of STAT_KEYS) {
+        const cur = round1(doc.stats?.[stat] ?? 10.0);
+        if (cur <= 10.0) continue;
+
+        const excessRatio = Math.max(0, Math.min(1, (cur - 10.0) / 90.0));
+        const rawDecay = MAX_HOURLY_DECAY * activityFactor * (0.25 + 0.75 * excessRatio);
+        const decay = round1(rawDecay);
+
+        if (decay > 0) {
+          setFields[`stats.${stat}`] = Math.max(10.0, round1(cur - decay));
+          changed = true;
+        }
+      }
+
+      if (changed || recentMsgs > 0) {
+        touchedGuilds.add(doc.guildId);
+        ops.push({
+          updateOne: {
+            filter: { _id: doc._id },
+            update: { $set: setFields },
+          },
+        });
+      }
+    }
+
+    if (ops.length > 0) {
+      await col.bulkWrite(ops, { ordered: false }).catch((err) => {
+        console.error('[ProfileService] Degradation bulkWrite failed:', err);
+      });
+      this.#leaderboardCache.clear();
+      for (const guildId of touchedGuilds) {
+        await this.syncTopStatRoles(guildId, true);
+      }
+    }
   }
 
   async #getNextAgentNumber(guildId) {
@@ -606,6 +685,7 @@ export class ProfileService {
 
       const setFields = {
         messagesScored: { $add: [{ $ifNull: ['$messagesScored', 0] }, item.messagesScored] },
+        hourlyMessages: { $add: [{ $ifNull: ['$hourlyMessages', 0] }, item.messagesScored] },
         lastFlushBatchId: batchId,
         updatedAt: new Date(),
       };
@@ -644,5 +724,7 @@ export class ProfileService {
 
   destroy() {
     clearInterval(this.#flushInterval);
+    if (this.#decayAlignTimer) clearTimeout(this.#decayAlignTimer);
+    if (this.#decayInterval) clearInterval(this.#decayInterval);
   }
 }

@@ -9,7 +9,54 @@ export default class GreetingModule extends BaseModule {
   }
 
   registerEvents(client) {
-    client.on(Events.GuildMemberAdd, (member) => this.#handleMemberJoin(member));
+    client.on(Events.GuildMemberAdd, (member) => {
+      this.#handleMemberJoin(member);
+      this.#logJoinLeave(member, 'join');
+    });
+    client.on(Events.GuildMemberRemove, (member) => {
+      this.#logJoinLeave(member, 'leave');
+    });
+  }
+
+  async #logJoinLeave(member, type) {
+    try {
+      const channelId = process.env.JOIN_LEAVE_CHANNEL_ID?.trim();
+      if (!channelId) return;
+
+      const channel =
+        member.guild.channels.cache.get(channelId) ||
+        (await member.guild.channels.fetch(channelId).catch(() => null));
+      if (!channel || !channel.isTextBased()) return;
+
+      const isJoin = type === 'join';
+      const user = member.user;
+      const createdUnix = user?.createdTimestamp ? Math.floor(user.createdTimestamp / 1000) : null;
+      const joinedUnix = member.joinedTimestamp ? Math.floor(member.joinedTimestamp / 1000) : null;
+
+      const embedBuilt = new BaseEmbed({
+        title: isJoin ? '📥 Member Joined' : '📤 Member Left',
+        description: `<@${member.id}> (\`${user?.tag || member.id}\`)`,
+        color: isJoin ? 0x00e5a0 : 0xff5a3c,
+        footer: `AXOLOSINT • Member Count: ${member.guild.memberCount}`,
+      })
+        .addField('User ID', `\`${member.id}\``, true)
+        .addField(
+          isJoin ? 'Account Created' : 'Joined Server',
+          isJoin
+            ? createdUnix ? `<t:${createdUnix}:R>` : 'Unknown'
+            : joinedUnix ? `<t:${joinedUnix}:R>` : 'Unknown',
+          true
+        )
+        .build();
+
+      if (user) {
+        embedBuilt.embeds[0].setThumbnail(user.displayAvatarURL({ extension: 'png', size: 256 }));
+      }
+
+      await channel.send(embedBuilt);
+    } catch (err) {
+      console.error(`[Greeting] Failed to send ${type} log:`, err);
+    }
   }
 
   async #handleMemberJoin(member) {

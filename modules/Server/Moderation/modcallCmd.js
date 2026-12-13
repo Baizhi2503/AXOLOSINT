@@ -214,8 +214,11 @@ export class ModcallCommand {
     const [, action, reporterId] = interaction.customId.split(':');
     if (action !== 'addressed') return;
 
-    const modRoleId = process.env.MODERATOR_ROLE_ID;
-    if (modRoleId && !interaction.member.roles.cache.has(modRoleId)) {
+    const modRoleId = process.env.MODERATOR_ROLE_ID?.trim();
+    const adminRoleId = process.env.ADMIN_ROLE_ID?.trim();
+    const hasMod = modRoleId && interaction.member.roles.cache.has(modRoleId);
+    const hasAdmin = adminRoleId && interaction.member.roles.cache.has(adminRoleId);
+    if ((modRoleId || adminRoleId) && !hasMod && !hasAdmin) {
       return interaction.reply({
         content: 'Only moderators can mark a modcall as addressed.',
         flags: MessageFlags.Ephemeral,

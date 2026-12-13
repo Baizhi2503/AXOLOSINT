@@ -302,15 +302,18 @@ export class ActionCommand {
       });
     }
 
-    const modRoleId = process.env.MODERATOR_ROLE_ID;
-    if (!modRoleId) {
+    const modRoleId = process.env.MODERATOR_ROLE_ID?.trim();
+    const adminRoleId = process.env.ADMIN_ROLE_ID?.trim();
+    if (!modRoleId && !adminRoleId) {
       return interaction.reply({
-        content: 'Configuration error: `MODERATOR_ROLE_ID` is not set in `.env`.',
+        content: 'Configuration error: `MODERATOR_ROLE_ID` / `ADMIN_ROLE_ID` is not set in `.env`.',
         flags: MessageFlags.Ephemeral,
       });
     }
 
-    if (!interaction.member.roles.cache.has(modRoleId)) {
+    const hasMod = modRoleId && interaction.member.roles.cache.has(modRoleId);
+    const hasAdmin = adminRoleId && interaction.member.roles.cache.has(adminRoleId);
+    if (!hasMod && !hasAdmin) {
       return interaction.reply({
         content: 'You do not have permission to use `/action`.',
         flags: MessageFlags.Ephemeral,

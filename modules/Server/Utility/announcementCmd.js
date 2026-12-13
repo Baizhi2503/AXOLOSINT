@@ -10,7 +10,7 @@ import {
   TextInputStyle,
 } from 'discord.js';
 import { BaseEmbed } from '../../../core/embed.js';
-import { ensureModerator } from './modGuard.js';
+import { ensureStaff } from './modGuard.js';
 
 const MODAL_TTL_MS = 10 * 60 * 1000;
 
@@ -143,7 +143,7 @@ export class AnnouncementCommand {
   }
 
   async execute(interaction) {
-    if (!(await ensureModerator(interaction))) return;
+    if (!(await ensureStaff(interaction))) return;
 
     const rawMessage = interaction.options.getString('message', true);
     const uploadedFile = interaction.options.getAttachment('file');

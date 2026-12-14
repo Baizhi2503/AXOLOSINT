@@ -1,5 +1,6 @@
 import { BaseEmbed } from '../../../core/embed.js';
 import { EMOJIS, formatAX } from '../../../core/emojis.js';
+import { computeOperatorPerks } from '../Profile/statPerks.js';
 
 const BONUSES = [
   { key: 'daily', label: 'Daily Check-In', intervalMs: 24 * 60 * 60 * 1000, reward: 50 },
@@ -48,9 +49,30 @@ export class LoginBonusService {
 
     if (claimed.length === 0) return;
 
+    const perks = computeOperatorPerks(profile, message.member);
+    totalReward = Math.round(totalReward * perks.rpgMultiplier);
+
+    const incFields = {};
+    const extraRewards = [];
+    if (claimed.some((c) => c.key === 'daily')) {
+      if (perks.isBooster) {
+        incFields['inventory.box_tier_4'] = 1;
+        extraRewards.push('• **Server Booster Daily:** +1x 📦 **Tier IV • Sovereign Blackbox**');
+      }
+      if (perks.isTagValid) {
+        incFields['inventory.box_tier_3'] = 1;
+        extraRewards.push('• **Server Tag Daily:** +1x 📦 **Tier III • Zero-Day Vault**');
+      }
+    }
+
+    const updateOp = { $set: updates };
+    if (Object.keys(incFields).length > 0) {
+      updateOp.$inc = incFields;
+    }
+
     await this.#db.collection('profiles').updateOne(
       { guildId: message.guildId, userId: message.author.id },
-      { $set: updates }
+      updateOp
     );
 
     const updatedProfile = await this.#profileService.addCurrency(
@@ -60,7 +82,10 @@ export class LoginBonusService {
       true
     );
 
-    const lines = claimed.map((c) => `• **${c.label}:** +${formatAX(c.reward)}`);
+    const lines = [
+      ...claimed.map((c) => `• **${c.label}:** +${formatAX(Math.round(c.reward * perks.rpgMultiplier))}`),
+      ...extraRewards,
+    ];
     const embed = new BaseEmbed({
       title: `${EMOJIS.currency} Login Bonus Claimed!`,
       description: [

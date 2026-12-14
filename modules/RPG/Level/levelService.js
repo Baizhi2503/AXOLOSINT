@@ -1,5 +1,6 @@
 import { BaseEmbed } from '../../../core/embed.js';
 import { EMOJIS, formatAX, formatAXPlain } from '../../../core/emojis.js';
+import { computeOperatorPerks } from '../Profile/statPerks.js';
 import { LEVEL_MILESTONES, MAX_LEVEL, getMilestoneForLevel, xpRequiredForLevel } from './levelConfig.js';
 
 const CHAT_XP_COOLDOWN_MS = 20_000;
@@ -73,8 +74,9 @@ export class LevelService {
     const xpMult = this.#profileService.getActiveMultiplier(profile, 'chat_xp');
     if (xpMult <= 0) return;
 
+    const perks = computeOperatorPerks(profile, message.member);
     const baseXp = Math.floor(Math.random() * 11) + 15;
-    const gainedXp = Math.max(1, Math.round(baseXp * xpMult));
+    const gainedXp = Math.max(1, Math.round(baseXp * xpMult * perks.rpgMultiplier));
 
     let currentXp = profile.xp + gainedXp;
     let currentLevel = profile.level;
@@ -99,7 +101,7 @@ export class LevelService {
 
     if (!leveledUp) return;
 
-    const coinReward = currentLevel * 35;
+    const coinReward = Math.round(currentLevel * 35 * perks.rpgMultiplier);
     await this.#profileService.addCurrency(message.guildId, message.author.id, coinReward, true);
     const statBoosts = await this.#profileService.grantRandomLevelStats(message.guildId, message.author.id);
     const milestone = await this.syncMilestoneRoles(message.guild, message.author.id, currentLevel);

@@ -33,8 +33,20 @@ export function hasTopStatRole(member, statKey) {
   return member.roles.cache.some((r) => r.name.toLowerCase().trim() === targetName);
 }
 
+const TAG_MIN_HOLD_MS = 24 * 60 * 60 * 1000; // 24 hours
+
 export function computeOperatorPerks(profile, member = null) {
   const s = profile?.stats || {};
+
+  const boosterRoleId = process.env.SERVER_BOOSTER_ROLE_ID?.trim();
+  const tagRoleId = process.env.SERVER_TAG_ROLE_ID?.trim();
+  const isBooster = Boolean(boosterRoleId && member?.roles?.cache?.has(boosterRoleId));
+  const hasTagRole = Boolean(tagRoleId && member?.roles?.cache?.has(tagRoleId));
+  const tagAdoptedAt = Number(profile?.tagAdoptedAt || 0);
+  const isTagValid = Boolean(
+    hasTagRole && tagAdoptedAt > 0 && Date.now() - tagAdoptedAt >= TAG_MIN_HOLD_MS
+  );
+  const rpgMultiplier = Number((1 + (isBooster ? 0.5 : 0) + (isTagValid ? 0.2 : 0)).toFixed(2));
 
   const charmTier = getStatTier(s.charm);
   const kindTier = getStatTier(s.kindness);
@@ -52,16 +64,16 @@ export function computeOperatorPerks(profile, member = null) {
 
   const charmPotionBoost = [0, 0.10, 0.20, 0.30, 0.40][charmTier] + (isTopCharm ? 0.15 : 0);
   const kindPotionBoost = [0, 0.10, 0.20, 0.30, 0.40][kindTier] + (isTopKind ? 0.15 : 0);
-  const potionBonusMultiplier = Number((1 + charmPotionBoost + kindPotionBoost).toFixed(2));
+  const potionBonusMultiplier = Number(((1 + charmPotionBoost + kindPotionBoost) * rpgMultiplier).toFixed(2));
 
   const damageMultiplier = Number(
-    ([1.0, 1.15, 1.30, 1.50, 1.75][angerTier] + (isTopAnger ? 0.25 : 0)).toFixed(2)
+    (([1.0, 1.15, 1.30, 1.50, 1.75][angerTier] + (isTopAnger ? 0.25 : 0)) * rpgMultiplier).toFixed(2)
   );
 
   const stockEdgePct = [0, 3, 6, 10, 15][intellectTier] + (isTopIntellect ? 5 : 0);
 
   const joyStatMultiplier = Number(
-    ([1.0, 1.10, 1.20, 1.35, 1.50][joyTier] + (isTopJoy ? 0.20 : 0)).toFixed(2)
+    (([1.0, 1.10, 1.20, 1.35, 1.50][joyTier] + (isTopJoy ? 0.20 : 0)) * rpgMultiplier).toFixed(2)
   );
 
   const topRoles = {
@@ -83,6 +95,9 @@ export function computeOperatorPerks(profile, member = null) {
     },
     topRoles,
     topRoleCount,
+    isBooster,
+    isTagValid,
+    rpgMultiplier,
     cafeDiscountPct,
     potionBonusMultiplier,
     damageMultiplier,

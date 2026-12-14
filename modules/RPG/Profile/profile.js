@@ -24,11 +24,62 @@ export default class ProfileModule extends BaseModule {
     );
   }
 
+  async #syncMemberTag(guild, member) {
+    const tagRoleId = process.env.SERVER_TAG_ROLE_ID?.trim();
+    if (!tagRoleId || !member || member.user.bot) return;
+
+    const pg = member.user.primaryGuild;
+    const hasAdoptedTag = Boolean(pg?.identityEnabled && pg?.identityGuildId === guild.id);
+    const hasRole = member.roles.cache.has(tagRoleId);
+
+    if (hasAdoptedTag) {
+      if (!hasRole) {
+        await member.roles.add(tagRoleId, 'Adopted AXOLOSINT server tag').catch(() => {});
+      }
+      await this.#profileService.getOrCreateProfile(guild.id, member.id);
+      await this.#profileService.markTagAdopted(guild.id, member.id);
+    } else if (hasRole) {
+      await member.roles.remove(tagRoleId, 'Removed AXOLOSINT server tag').catch(() => {});
+      await this.#profileService.clearTagAdopted(guild.id, member.id);
+    }
+  }
+
+  async #syncAllServerTags(client) {
+    const guildId = process.env.GUILD_ID?.trim();
+    const tagRoleId = process.env.SERVER_TAG_ROLE_ID?.trim();
+    if (!guildId || !tagRoleId) return;
+
+    const guild = await client.guilds.fetch(guildId).catch(() => null);
+    if (!guild) return;
+
+    const members = await guild.members.fetch().catch(() => null);
+    if (!members) return;
+
+    for (const member of members.values()) {
+      await this.#syncMemberTag(guild, member);
+    }
+  }
+
   registerEvents(client) {
       this.#statLogger.attachClient(client);
       this.#profileService.attachClient(client);
       this.#analyzerPool.attachClient(client);
       client.profileService = this.#profileService;
+
+      client.once(Events.ClientReady, () => {
+        this.#syncAllServerTags(client).catch(() => {});
+        setInterval(() => this.#syncAllServerTags(client).catch(() => {}), 15 * 60 * 1000);
+      });
+
+      client.on(Events.UserUpdate, async (_oldUser, newUser) => {
+        const guildId = process.env.GUILD_ID?.trim();
+        if (!guildId || newUser.bot) return;
+        const guild = await client.guilds.fetch(guildId).catch(() => null);
+        if (!guild) return;
+        const member = await guild.members.fetch(newUser.id).catch(() => null);
+        if (member) await this.#syncMemberTag(guild, member);
+      });
+
       client.on(Events.MessageCreate, async (message) => {
       this.#analyzerPool.enqueueMessage(message);
 

@@ -654,6 +654,20 @@ export class ProfileService {
     );
   }
 
+  async markTagAdopted(guildId, userId) {
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId, tagAdoptedAt: { $exists: false } },
+      { $set: { tagAdoptedAt: Date.now(), updatedAt: new Date() } }
+    );
+  }
+
+  async clearTagAdopted(guildId, userId) {
+    await this.#db.collection('profiles').updateOne(
+      { guildId, userId },
+      { $unset: { tagAdoptedAt: '' }, $set: { updatedAt: new Date() } }
+    );
+  }
+
   async setTheme(guildId, userId, theme) {
     await this.getOrCreateProfile(guildId, userId);
     await this.#db.collection('profiles').updateOne(

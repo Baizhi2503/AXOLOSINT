@@ -83,6 +83,13 @@ export class ChestCommand {
       });
     }
 
+    if (action === 'copy') {
+      return interaction.reply({
+        content: record.cipherText,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
     if (action === 'hint') {
       return interaction.reply({
         content: `💡 **Hint (${record.cipherName}):** ${record.hint}`,

@@ -159,6 +159,11 @@ export class ChestService {
         .setCustomId(`chest:hint:${chestId}`)
         .setLabel('Hint')
         .setEmoji('💡')
+        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder()
+        .setCustomId(`chest:copy:${chestId}`)
+        .setLabel('Copy Cipher')
+        .setEmoji('📋')
         .setStyle(ButtonStyle.Secondary)
     );
 

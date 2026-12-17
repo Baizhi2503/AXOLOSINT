@@ -370,7 +370,7 @@ export class ActionCommand {
       });
     }
 
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await interaction.deferReply();
 
     const { guild } = interaction;
     const targetUser = await interaction.client.users.fetch(targetId).catch(() => null);

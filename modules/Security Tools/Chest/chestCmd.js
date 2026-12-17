@@ -84,8 +84,9 @@ export class ChestCommand {
     }
 
     if (action === 'copy') {
+      const raw = String(record.payload || '').slice(0, 2000);
       return interaction.reply({
-        content: record.cipherText,
+        content: raw || '*(Empty payload)*',
         flags: MessageFlags.Ephemeral,
       });
     }

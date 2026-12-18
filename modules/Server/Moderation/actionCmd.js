@@ -304,16 +304,18 @@ export class ActionCommand {
 
     const modRoleId = process.env.MODERATOR_ROLE_ID?.trim();
     const adminRoleId = process.env.ADMIN_ROLE_ID?.trim();
-    if (!modRoleId && !adminRoleId) {
+    const miniModRoleId = process.env.MINI_MOD_ROLE_ID?.trim();
+    if (!modRoleId && !adminRoleId && !miniModRoleId) {
       return interaction.reply({
-        content: 'Configuration error: `MODERATOR_ROLE_ID` / `ADMIN_ROLE_ID` is not set in `.env`.',
+        content: 'Configuration error: `MODERATOR_ROLE_ID` / `ADMIN_ROLE_ID` / `MINI_MOD_ROLE_ID` is not set in `.env`.',
         flags: MessageFlags.Ephemeral,
       });
     }
 
     const hasMod = modRoleId && interaction.member.roles.cache.has(modRoleId);
     const hasAdmin = adminRoleId && interaction.member.roles.cache.has(adminRoleId);
-    if (!hasMod && !hasAdmin) {
+    const hasMiniMod = miniModRoleId && interaction.member.roles.cache.has(miniModRoleId);
+    if (!hasMod && !hasAdmin && !hasMiniMod) {
       return interaction.reply({
         content: 'You do not have permission to use `/action`.',
         flags: MessageFlags.Ephemeral,
@@ -337,6 +339,13 @@ export class ActionCommand {
 
     const rawUser = interaction.options.getString('user', true);
     const action = interaction.options.getString('action', true);
+
+    if (hasMiniMod && !hasMod && !hasAdmin && action !== 'warn' && action !== 'mute') {
+      return interaction.reply({
+        content: '❌ Mini-Mods can only use `warn` and `mute` actions.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
     const reason = interaction.options.getString('reason', true);
     const rawDuration = interaction.options.getString('duration');
 
